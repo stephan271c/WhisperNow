@@ -23,9 +23,9 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import quote
 
+from release_version import parse_stable_tag
 from stage_native_dependencies import sha256
 
-STABLE_TAG = re.compile(r"^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$")
 REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 @dataclass(frozen=True)
@@ -76,13 +76,6 @@ class Selection:
     target: str
     updater: Path
     installer: Path
-
-
-def validate_identity(repository: str, tag: str, version: str) -> None:
-    if not STABLE_TAG.fullmatch(tag) or tag[1:] != version:
-        raise ValueError("tag and version must be the same stable vMAJOR.MINOR.PATCH")
-    if not REPOSITORY.fullmatch(repository):
-        raise ValueError("repository must be an owner/name GitHub repository")
 
 
 def canonical_package_name(version: str, target: str, *, installer: bool) -> str:
@@ -221,12 +214,13 @@ def generate(
     output: Path,
     repository: str,
     tag: str,
-    version: str,
     pub_date: str,
     notes: str,
     signature_verifier: SignatureVerifier,
 ) -> Path:
-    validate_identity(repository, tag, version)
+    version = parse_stable_tag(tag)
+    if not REPOSITORY.fullmatch(repository):
+        raise ValueError("repository must be an owner/name GitHub repository")
     parse_pub_date(pub_date)
     if not notes.strip() or len(notes.encode("utf-8")) > 64 * 1024:
         raise ValueError("release notes must be non-empty and at most 64 KiB")
@@ -305,7 +299,6 @@ def command_generate(args: argparse.Namespace) -> None:
             output=args.output,
             repository=args.repository,
             tag=args.tag,
-            version=args.version,
             pub_date=args.pub_date,
             notes=args.notes_file.read_text(encoding="utf-8"),
             signature_verifier=_verifier(args),
@@ -329,7 +322,6 @@ def parser() -> argparse.ArgumentParser:
     generate_parser.add_argument("--output", required=True, type=Path)
     generate_parser.add_argument("--repository", required=True)
     generate_parser.add_argument("--tag", required=True)
-    generate_parser.add_argument("--version", required=True)
     generate_parser.add_argument("--pub-date", required=True)
     generate_parser.add_argument("--notes-file", required=True, type=Path)
     generate_parser.set_defaults(function=command_generate)

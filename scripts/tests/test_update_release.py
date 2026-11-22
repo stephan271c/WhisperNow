@@ -76,13 +76,12 @@ class UpdateReleaseTests(unittest.TestCase):
             signature_verifier=verify,
         )
 
-    def generate(self, manifests: list[Path]) -> Path:
+    def generate(self, manifests: list[Path], *, tag: str = TAG) -> Path:
         return update_release.generate(
             manifests=manifests,
             output=self.root / "publish",
             repository=REPOSITORY,
-            tag=TAG,
-            version=VERSION,
+            tag=tag,
             pub_date=PUB_DATE,
             notes="Release notes",
             signature_verifier=verify,
@@ -188,10 +187,20 @@ class UpdateReleaseTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "signature verification failed"):
             self.generate(manifests)
 
-    def test_stable_identity_rejects_prerelease_and_version_mismatch(self):
-        for tag, version in (("v0.2.0-rc.1", "0.2.0-rc.1"), ("v0.2.0", "0.2.1")):
-            with self.subTest(tag=tag), self.assertRaises(ValueError):
-                update_release.validate_identity(REPOSITORY, tag, version)
+    def test_generate_rejects_a_prerelease_tag(self):
+        manifests = [self.stage(platform) for platform in PACKAGES]
+        with self.assertRaisesRegex(ValueError, "stable release tag"):
+            self.generate(manifests, tag="v0.2.0-rc.1")
+
+    def test_generate_rejects_a_staged_manifest_version_different_from_the_tag(self):
+        manifests = [self.stage(platform) for platform in PACKAGES]
+        path = manifests[-1]
+        document = json.loads(path.read_text(encoding="utf-8"))
+        document["version"] = "0.2.1"
+        path.write_text(json.dumps(document), encoding="utf-8")
+        with self.assertRaisesRegex(ValueError, f"version does not match {VERSION}"):
+            self.generate(manifests)
+        self.assertFalse((self.root / "publish" / "latest.json").exists())
 
 
 if __name__ == "__main__":

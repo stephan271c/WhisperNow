@@ -35,35 +35,62 @@ enum UpdateDelivery {
     Manual(ManualUpdatePackage),
 }
 
-struct ManualUpdate {
+struct Release {
     version: String,
     notes: Option<String>,
+}
+
+struct ManualUpdate {
+    release: Release,
     package: ManualUpdatePackage,
 }
 
-impl ManualUpdate {
-    fn publish(&self, state: &mut UpdateState) {
-        state.phase = UpdatePhase::ManualInstallAvailable {
-            version: self.version.clone(),
-            release_notes: self.notes.clone(),
-            package: self.package,
-            error: None,
-        };
-    }
-}
-
-#[derive(Debug, PartialEq)]
-struct ReadyUpdate<U> {
+struct DownloadedUpdate<U> {
+    release: Release,
     update: U,
     bytes: Vec<u8>,
 }
 
-/// The published update state and what it holds. `U` is the downloaded update, so the
-/// transitions are tested without the plugin.
+impl<U> DownloadedUpdate<U> {
+    fn ready_phase(&self, error: Option<UpdateError>) -> UpdatePhase {
+        UpdatePhase::ReadyToRestart {
+            version: self.release.version.clone(),
+            release_notes: self.release.notes.clone(),
+            error,
+        }
+    }
+}
+
+enum Lifecycle<U> {
+    Disabled,
+    Idle,
+    Checking,
+    Downloading {
+        release: Release,
+        progress: UpdateProgress,
+    },
+    ManualInstallAvailable {
+        update: Arc<ManualUpdate>,
+        error: Option<UpdateError>,
+    },
+    Downloaded {
+        download: Arc<DownloadedUpdate<U>>,
+        restart: Restart,
+    },
+    UpToDate,
+    Error(UpdateError),
+}
+
+enum Restart {
+    Ready(Option<UpdateError>),
+    Reserved { deferred: bool },
+    Installing,
+}
+
 struct Updates<U> {
-    state: UpdateState,
-    ready: Option<Arc<ReadyUpdate<U>>>,
-    manual: Option<ManualUpdate>,
+    phase: Lifecycle<U>,
+    last_manual: Option<Arc<ManualUpdate>>,
+    notification_dismissed: bool,
     /// Whether the user asked for the running check, which then reports its result.
     check_is_manual: bool,
 }
@@ -71,40 +98,75 @@ struct Updates<U> {
 impl<U> Updates<U> {
     fn new(enabled: bool) -> Self {
         Self {
-            state: UpdateState {
-                phase: if enabled {
-                    UpdatePhase::Idle
-                } else {
-                    UpdatePhase::Disabled
-                },
-                notification_dismissed: false,
-                restart_deferred: false,
+            phase: if enabled {
+                Lifecycle::Idle
+            } else {
+                Lifecycle::Disabled
             },
-            ready: None,
-            manual: None,
+            last_manual: None,
+            notification_dismissed: false,
             check_is_manual: false,
+        }
+    }
+
+    fn snapshot(&self) -> UpdateState {
+        let phase = match &self.phase {
+            Lifecycle::Disabled => UpdatePhase::Disabled,
+            Lifecycle::Idle => UpdatePhase::Idle,
+            Lifecycle::Checking => UpdatePhase::Checking,
+            Lifecycle::Downloading { release, progress } => UpdatePhase::Downloading {
+                version: release.version.clone(),
+                release_notes: release.notes.clone(),
+                progress: *progress,
+            },
+            Lifecycle::ManualInstallAvailable { update, error } => {
+                UpdatePhase::ManualInstallAvailable {
+                    version: update.release.version.clone(),
+                    release_notes: update.release.notes.clone(),
+                    package: update.package,
+                    error: *error,
+                }
+            }
+            Lifecycle::Downloaded { download, restart } => match restart {
+                Restart::Ready(error) => download.ready_phase(*error),
+                Restart::Reserved { .. } => download.ready_phase(None),
+                Restart::Installing => UpdatePhase::Installing {
+                    version: download.release.version.clone(),
+                    release_notes: download.release.notes.clone(),
+                },
+            },
+            Lifecycle::UpToDate => UpdatePhase::UpToDate,
+            Lifecycle::Error(error) => UpdatePhase::Error { error: *error },
+        };
+        UpdateState {
+            phase,
+            notification_dismissed: self.notification_dismissed,
+            restart_deferred: matches!(
+                self.phase,
+                Lifecycle::Downloaded {
+                    restart: Restart::Reserved { deferred: true },
+                    ..
+                }
+            ),
         }
     }
 
     /// Whether a check starts. A check asked while one runs joins it.
     fn begin_check(&mut self, manual: bool) -> bool {
-        match self.state.phase {
-            UpdatePhase::Disabled
-            | UpdatePhase::ReadyToRestart { .. }
-            | UpdatePhase::Installing { .. } => false,
-            UpdatePhase::Checking | UpdatePhase::Downloading { .. } => {
+        match self.phase {
+            Lifecycle::Disabled | Lifecycle::Downloaded { .. } => false,
+            Lifecycle::Checking | Lifecycle::Downloading { .. } => {
                 self.check_is_manual |= manual;
                 false
             }
-            UpdatePhase::Idle
-            | UpdatePhase::ManualInstallAvailable { .. }
-            | UpdatePhase::UpToDate
-            | UpdatePhase::Error { .. } => {
+            Lifecycle::Idle
+            | Lifecycle::ManualInstallAvailable { .. }
+            | Lifecycle::UpToDate
+            | Lifecycle::Error(_) => {
                 self.check_is_manual = manual;
-                self.state.phase = UpdatePhase::Checking;
-                self.state.restart_deferred = false;
+                self.phase = Lifecycle::Checking;
                 if manual {
-                    self.state.notification_dismissed = false;
+                    self.notification_dismissed = false;
                 }
                 true
             }
@@ -112,30 +174,33 @@ impl<U> Updates<U> {
     }
 
     fn up_to_date(&mut self) {
-        self.state.phase = if self.check_is_manual {
-            UpdatePhase::UpToDate
+        self.phase = if self.check_is_manual {
+            Lifecycle::UpToDate
         } else {
-            UpdatePhase::Idle
+            Lifecycle::Idle
         };
-        self.manual = None;
+        self.last_manual = None;
     }
 
     fn found_manual(&mut self, update: ManualUpdate) {
         if self
-            .manual
+            .last_manual
             .as_ref()
-            .is_none_or(|previous| previous.version != update.version)
+            .is_none_or(|previous| previous.release.version != update.release.version)
         {
-            self.state.notification_dismissed = false;
+            self.notification_dismissed = false;
         }
-        update.publish(&mut self.state);
-        self.manual = Some(update);
+        let update = Arc::new(update);
+        self.last_manual = Some(Arc::clone(&update));
+        self.phase = Lifecycle::ManualInstallAvailable {
+            update,
+            error: None,
+        };
     }
 
-    fn downloading(&mut self, version: String, notes: Option<String>) {
-        self.state.phase = UpdatePhase::Downloading {
-            version,
-            release_notes: notes,
+    fn downloading(&mut self, release: Release) {
+        self.phase = Lifecycle::Downloading {
+            release,
             progress: UpdateProgress {
                 downloaded_bytes: 0,
                 total_bytes: None,
@@ -144,7 +209,7 @@ impl<U> Updates<U> {
     }
 
     fn progress(&mut self, downloaded_bytes: u64, total_bytes: Option<u64>) {
-        if let UpdatePhase::Downloading { progress, .. } = &mut self.state.phase {
+        if let Lifecycle::Downloading { progress, .. } = &mut self.phase {
             *progress = UpdateProgress {
                 downloaded_bytes,
                 total_bytes,
@@ -153,110 +218,101 @@ impl<U> Updates<U> {
     }
 
     fn downloaded(&mut self, update: U, bytes: Vec<u8>) {
-        let UpdatePhase::Downloading {
-            version,
-            release_notes,
-            ..
-        } = &self.state.phase
+        let Lifecycle::Downloading { release, .. } =
+            std::mem::replace(&mut self.phase, Lifecycle::Idle)
         else {
             panic!("an update finishes downloading only from the downloading phase");
         };
-        self.state.phase = UpdatePhase::ReadyToRestart {
-            version: version.clone(),
-            release_notes: release_notes.clone(),
-            error: None,
+        self.phase = Lifecycle::Downloaded {
+            download: Arc::new(DownloadedUpdate {
+                release,
+                update,
+                bytes,
+            }),
+            restart: Restart::Ready(None),
         };
-        self.ready = Some(Arc::new(ReadyUpdate { update, bytes }));
-        self.state.notification_dismissed = false;
+        self.notification_dismissed = false;
     }
 
     /// A scheduled check fails quietly and keeps offering a manual release it found before.
     fn failed(&mut self, code: UpdateError) {
         if self.check_is_manual {
-            self.state.phase = UpdatePhase::Error { error: code };
+            self.phase = Lifecycle::Error(code);
         } else {
             tracing::warn!(?code, "scheduled update check failed");
-            self.state.phase = UpdatePhase::Idle;
-            if let Some(update) = &self.manual {
-                update.publish(&mut self.state);
-            }
+            self.phase = self.last_manual.as_ref().map_or(Lifecycle::Idle, |update| {
+                Lifecycle::ManualInstallAvailable {
+                    update: Arc::clone(update),
+                    error: None,
+                }
+            });
         }
     }
 
     fn dismiss(&mut self) {
         if matches!(
-            self.state.phase,
-            UpdatePhase::ReadyToRestart { .. } | UpdatePhase::ManualInstallAvailable { .. }
+            self.phase,
+            Lifecycle::Downloaded {
+                restart: Restart::Ready(_) | Restart::Reserved { .. },
+                ..
+            } | Lifecycle::ManualInstallAvailable { .. }
         ) {
-            self.state.notification_dismissed = true;
+            self.notification_dismissed = true;
         }
     }
 
     fn release_page(&self) -> Option<String> {
-        if let UpdatePhase::ManualInstallAvailable { version, .. } = &self.state.phase {
+        if let Lifecycle::ManualInstallAvailable { update, .. } = &self.phase {
             Some(format!(
-                "{}/releases/tag/v{version}",
-                env!("CARGO_PKG_REPOSITORY")
+                "{}/releases/tag/v{}",
+                env!("CARGO_PKG_REPOSITORY"),
+                update.release.version,
             ))
         } else {
             None
         }
     }
 
-    /// Takes the downloaded update for installing. `dictating` tells the user the restart
-    /// waits for the dictation in flight.
-    fn take_ready(&mut self, dictating: bool) -> Option<Arc<ReadyUpdate<U>>> {
-        let UpdatePhase::ReadyToRestart { error, .. } = &mut self.state.phase else {
-            return None;
+    fn reserve_restart(&mut self, dictating: bool) -> bool {
+        let Lifecycle::Downloaded {
+            restart: restart @ Restart::Ready(_),
+            ..
+        } = &mut self.phase
+        else {
+            return false;
         };
-        let ready = self.ready.take()?;
-        self.state.restart_deferred = dictating;
-        *error = None;
-        Some(ready)
+        *restart = Restart::Reserved {
+            deferred: dictating,
+        };
+        true
     }
 
-    fn installing(&mut self) {
-        let UpdatePhase::ReadyToRestart {
-            version,
-            release_notes,
-            ..
-        } = &self.state.phase
+    fn installing(&mut self) -> Arc<DownloadedUpdate<U>> {
+        let Lifecycle::Downloaded {
+            download,
+            restart: restart @ Restart::Reserved { .. },
+        } = &mut self.phase
         else {
-            panic!("an update installs only from the ready phase");
+            panic!("an update installs only after reserving a restart");
         };
-        self.state.phase = UpdatePhase::Installing {
-            version: version.clone(),
-            release_notes: release_notes.clone(),
-        };
-        self.state.restart_deferred = false;
+        *restart = Restart::Installing;
+        Arc::clone(download)
     }
 
-    fn restore_ready(&mut self, ready: Arc<ReadyUpdate<U>>, error: Option<UpdateError>) {
-        let (UpdatePhase::ReadyToRestart {
-            version,
-            release_notes,
+    fn restore_ready(&mut self, error: Option<UpdateError>) {
+        let Lifecycle::Downloaded {
+            restart: restart @ (Restart::Reserved { .. } | Restart::Installing),
             ..
-        }
-        | UpdatePhase::Installing {
-            version,
-            release_notes,
-        }) = &self.state.phase
+        } = &mut self.phase
         else {
-            panic!("an update is restored only from the ready or installing phase");
+            panic!("an update is restored only after reserving a restart");
         };
-        self.state.phase = UpdatePhase::ReadyToRestart {
-            version: version.clone(),
-            release_notes: release_notes.clone(),
-            error,
-        };
-        self.ready = Some(ready);
-        self.state.restart_deferred = false;
+        *restart = Restart::Ready(error);
     }
 
     fn finish_install_worker(
         &mut self,
         result: Result<Result<(), AppError>, tokio::task::JoinError>,
-        ready: Arc<ReadyUpdate<U>>,
         dictation: &Dictation,
     ) -> Result<(), AppError> {
         result.unwrap_or_else(|error| {
@@ -266,7 +322,7 @@ impl<U> Updates<U> {
                 "update installer worker stopped"
             );
             dictation.end_update();
-            self.restore_ready(ready, Some(UpdateError::InstallFailed));
+            self.restore_ready(Some(UpdateError::InstallFailed));
             Err(AppError::new(
                 ErrorCategory::General,
                 "worker_stopped",
@@ -292,7 +348,7 @@ impl UpdateController {
     }
 
     pub(crate) fn snapshot(&self) -> UpdateState {
-        self.lock().state.clone()
+        self.lock().snapshot()
     }
 
     fn lock(&self) -> MutexGuard<'_, Updates<Update>> {
@@ -308,7 +364,7 @@ impl UpdateController {
             .state
             .events()
             .publish(EventPayload::UpdateChanged {
-                state: updates.state.clone(),
+                state: updates.snapshot(),
             });
         result
     }
@@ -358,18 +414,16 @@ impl UpdateController {
             self.update(Updates::up_to_date);
             return Ok(());
         };
-        let notes = sanitize_release_notes(update.body.as_deref());
+        let release = Release {
+            version: update.version.clone(),
+            notes: sanitize_release_notes(update.body.as_deref()),
+        };
         if let UpdateDelivery::Manual(package) = route.delivery {
-            let manual = ManualUpdate {
-                version: update.version.clone(),
-                notes,
-                package,
-            };
+            let manual = ManualUpdate { release, package };
             self.update(|updates| updates.found_manual(manual));
             return Ok(());
         }
-        let version = update.version.clone();
-        self.update(|updates| updates.downloading(version, notes));
+        self.update(|updates| updates.downloading(release));
         let mut downloaded = 0_u64;
         let mut throttle = ProgressThrottle::default();
         let bytes = update
@@ -404,9 +458,7 @@ impl UpdateController {
             .err()
             .map(|_| UpdateError::ReleasePageUnavailable);
         self.update(|updates| {
-            if let UpdatePhase::ManualInstallAvailable { error: current, .. } =
-                &mut updates.state.phase
-            {
+            if let Lifecycle::ManualInstallAvailable { error: current, .. } = &mut updates.phase {
                 *current = error;
             }
         });
@@ -415,28 +467,25 @@ impl UpdateController {
 
     pub(crate) async fn restart_to_update(self: &Arc<Self>) -> Result<UpdateState, AppError> {
         let dictating = self.backend.state.snapshot().phase.is_busy();
-        let Some(ready) = self.update(|updates| updates.take_ready(dictating)) else {
+        if !self.update(|updates| updates.reserve_restart(dictating)) {
             return Ok(self.snapshot());
-        };
+        }
         let controller = Arc::clone(self);
-        let worker_ready = Arc::clone(&ready);
-        let result = tokio::task::spawn_blocking(move || controller.install(worker_ready)).await;
-        self.update(|updates| {
-            updates.finish_install_worker(result, ready, &self.backend.dictation)
-        })?;
+        let result = tokio::task::spawn_blocking(move || controller.install()).await;
+        self.update(|updates| updates.finish_install_worker(result, &self.backend.dictation))?;
         Ok(self.snapshot())
     }
 
     /// Runs on a blocking worker: waiting for the dictation, installing and shutting down all
     /// block.
-    fn install(&self, ready: Arc<ReadyUpdate<Update>>) -> Result<(), AppError> {
+    fn install(&self) -> Result<(), AppError> {
         let dictation = &self.backend.dictation;
         if let Err(error) = dictation.begin_update() {
-            self.update(|updates| updates.restore_ready(ready, None));
+            self.update(|updates| updates.restore_ready(None));
             return Err(error);
         }
-        self.update(Updates::installing);
-        match ready.update.install(&ready.bytes) {
+        let download = self.update(Updates::installing);
+        match download.update.install(&download.bytes) {
             Ok(()) => {
                 shut_down_for_update(&self.app);
                 self.app.request_restart();
@@ -444,7 +493,7 @@ impl UpdateController {
             Err(error) => {
                 dictation.end_update();
                 let code = updater_error(error, UpdateStep::Install);
-                self.update(|updates| updates.restore_ready(ready, Some(code)));
+                self.update(|updates| updates.restore_ready(Some(code)));
             }
         }
         Ok(())
@@ -632,10 +681,16 @@ mod tests {
         Updates::new(true)
     }
 
-    fn manual(version: &str) -> ManualUpdate {
-        ManualUpdate {
+    fn release(version: &str) -> Release {
+        Release {
             version: version.to_owned(),
             notes: Some("notes".to_owned()),
+        }
+    }
+
+    fn manual(version: &str) -> ManualUpdate {
+        ManualUpdate {
+            release: release(version),
             package: ManualUpdatePackage::Deb,
         }
     }
@@ -705,7 +760,7 @@ mod tests {
         assert!(updates.begin_check(true));
         updates.found_manual(manual("0.2.1"));
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::ManualInstallAvailable {
                 version: "0.2.1".to_owned(),
                 release_notes: Some("notes".to_owned()),
@@ -717,25 +772,25 @@ mod tests {
             updates.release_page().as_deref(),
             Some("https://github.com/stephan271c/WhisperNow/releases/tag/v0.2.1")
         );
-        assert!(updates.take_ready(false).is_none(), "nothing is installed");
+        assert!(!updates.reserve_restart(false), "nothing is installed");
 
         updates.dismiss();
         assert!(updates.begin_check(false));
         updates.found_manual(manual("0.2.1"));
         assert!(
-            updates.state.notification_dismissed,
+            updates.snapshot().notification_dismissed,
             "the same release stays dismissed"
         );
         assert!(updates.begin_check(false));
         updates.found_manual(manual("0.2.2"));
         assert!(
-            !updates.state.notification_dismissed,
+            !updates.snapshot().notification_dismissed,
             "a newer release is announced again"
         );
 
         assert!(updates.begin_check(true));
         updates.up_to_date();
-        assert_eq!(updates.state.phase, UpdatePhase::UpToDate);
+        assert_eq!(updates.snapshot().phase, UpdatePhase::UpToDate);
         assert_eq!(updates.release_page(), None);
     }
 
@@ -744,14 +799,14 @@ mod tests {
         let mut updates = updates();
         updates.begin_check(false);
         updates.failed(UpdateError::Offline);
-        assert_eq!(updates.state.phase, UpdatePhase::Idle);
+        assert_eq!(updates.snapshot().phase, UpdatePhase::Idle);
 
         updates.begin_check(false);
         updates.found_manual(manual("0.2.1"));
         updates.begin_check(false);
         updates.failed(UpdateError::ServerUnavailable);
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::ManualInstallAvailable {
                 version: "0.2.1".to_owned(),
                 release_notes: Some("notes".to_owned()),
@@ -763,12 +818,12 @@ mod tests {
         updates.begin_check(true);
         updates.failed(UpdateError::InvalidSignature);
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::Error {
                 error: UpdateError::InvalidSignature,
             }
         );
-        let UpdatePhase::Error { error } = updates.state.phase else {
+        let UpdatePhase::Error { error } = updates.snapshot().phase else {
             panic!("manual failure");
         };
         assert!(!error.is_recoverable());
@@ -779,13 +834,13 @@ mod tests {
     fn a_download_that_stalls_fails_and_a_new_check_can_start() {
         let mut updates = updates();
         assert!(updates.begin_check(false));
-        updates.downloading("0.2.1".to_owned(), None);
+        updates.downloading(release("0.2.1"));
         updates.progress(2, Some(4));
         assert!(!updates.begin_check(true), "the running download is joined");
 
         updates.failed(UpdateError::DownloadInterrupted);
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::Error {
                 error: UpdateError::DownloadInterrupted,
             }
@@ -800,7 +855,7 @@ mod tests {
         assert!(!updates.begin_check(true), "the running check is joined");
         updates.failed(UpdateError::Offline);
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::Error {
                 error: UpdateError::Offline,
             }
@@ -811,13 +866,13 @@ mod tests {
     fn a_downloaded_update_survives_dismissal_and_a_failed_install() {
         let mut updates = updates();
         updates.begin_check(true);
-        updates.downloading("0.2.1".to_owned(), None);
+        updates.downloading(release("0.2.1"));
         updates.progress(2, Some(4));
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::Downloading {
                 version: "0.2.1".to_owned(),
-                release_notes: None,
+                release_notes: Some("notes".to_owned()),
                 progress: UpdateProgress {
                     downloaded_bytes: 2,
                     total_bytes: Some(4),
@@ -826,47 +881,42 @@ mod tests {
         );
         updates.downloaded("update", vec![1, 2, 3, 4]);
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::ReadyToRestart {
                 version: "0.2.1".to_owned(),
-                release_notes: None,
+                release_notes: Some("notes".to_owned()),
                 error: None,
             }
         );
         updates.dismiss();
-        assert!(updates.state.notification_dismissed);
+        assert!(updates.snapshot().notification_dismissed);
         assert!(
             !updates.begin_check(true),
             "no check replaces a ready update"
         );
 
-        let ready = updates.take_ready(false).expect("ready update");
-        updates.installing();
+        assert!(updates.reserve_restart(false));
+        let download = updates.installing();
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::Installing {
                 version: "0.2.1".to_owned(),
-                release_notes: None,
+                release_notes: Some("notes".to_owned()),
             }
         );
         assert!(!updates.begin_check(true), "no check runs while installing");
-        updates.restore_ready(ready, Some(UpdateError::InstallFailed));
+        assert!(!updates.reserve_restart(false));
+        updates.restore_ready(Some(UpdateError::InstallFailed));
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::ReadyToRestart {
                 version: "0.2.1".to_owned(),
-                release_notes: None,
+                release_notes: Some("notes".to_owned()),
                 error: Some(UpdateError::InstallFailed),
             }
         );
-        assert_eq!(
-            updates.take_ready(false),
-            Some(Arc::new(ReadyUpdate {
-                update: "update",
-                bytes: vec![1, 2, 3, 4]
-            })),
-            "the install can be retried"
-        );
+        assert!(updates.reserve_restart(false), "the install can be retried");
+        assert!(Arc::ptr_eq(&download, &updates.installing()));
     }
 
     #[test]
@@ -878,61 +928,81 @@ mod tests {
             .expect("runtime");
         let mut updates = updates();
         updates.begin_check(true);
-        updates.downloading("0.2.1".to_owned(), None);
+        updates.downloading(release("0.2.1"));
         updates.downloaded("update", vec![1, 2, 3, 4]);
-        let ready = updates.take_ready(true).expect("ready update");
-        assert!(updates.state.restart_deferred);
+        fixture
+            .dictation
+            .start(crate::services::RecordingTrigger::Toggle)
+            .expect("start dictation");
+        assert!(updates.reserve_restart(fixture.state.snapshot().phase.is_busy()));
+        assert!(updates.snapshot().restart_deferred);
+        assert!(
+            !updates.reserve_restart(true),
+            "the restart is already reserved"
+        );
+        assert!(
+            !updates.begin_check(true),
+            "no check replaces a reserved update"
+        );
+        fixture.dictation.cancel().expect("finish test dictation");
+        fixture.flush();
         fixture.dictation.begin_update().expect("begin update");
-        updates.installing();
+        let download = updates.installing();
         assert_eq!(
             fixture.state.snapshot().phase,
             crate::services::Phase::Updating
         );
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::Installing {
                 version: "0.2.1".to_owned(),
-                release_notes: None,
+                release_notes: Some("notes".to_owned()),
             }
         );
-        let worker_ready = Arc::clone(&ready);
+        assert!(!updates.snapshot().restart_deferred);
+        let original_download = Arc::downgrade(&download);
 
         let result = runtime.block_on(async move {
             tokio::task::spawn_blocking(move || -> Result<(), AppError> {
-                drop(worker_ready);
+                drop(download);
                 panic!("installer worker failed");
             })
             .await
         });
         assert!(result.as_ref().expect_err("worker failed").is_panic());
         let error = updates
-            .finish_install_worker(result, ready, &fixture.dictation)
+            .finish_install_worker(result, &fixture.dictation)
             .expect_err("worker failure reaches the caller");
 
         assert_eq!(error.code, "worker_stopped");
         assert_eq!(error.category, ErrorCategory::General);
         assert_eq!(fixture.state.snapshot().phase, crate::services::Phase::Idle);
         assert_eq!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::ReadyToRestart {
                 version: "0.2.1".to_owned(),
-                release_notes: None,
+                release_notes: Some("notes".to_owned()),
                 error: Some(UpdateError::InstallFailed),
             }
         );
-        assert!(!updates.state.restart_deferred);
+        assert!(!updates.snapshot().restart_deferred);
         assert!(!updates.begin_check(true), "the download remains ready");
-        let retry = updates.take_ready(false).expect("retry the installation");
-        assert_eq!(retry.bytes, [1, 2, 3, 4]);
-        assert_eq!(retry.update, "update");
+        assert!(updates.reserve_restart(false), "retry the installation");
         assert!(matches!(
-            updates.state.phase,
+            updates.snapshot().phase,
             UpdatePhase::ReadyToRestart { error: None, .. }
         ));
         fixture
             .dictation
             .begin_update()
             .expect("retry the update phase");
+        let retry = updates.installing();
+        assert!(Arc::ptr_eq(
+            &original_download.upgrade().expect("original download"),
+            &retry
+        ));
+        assert_eq!(retry.bytes, [1, 2, 3, 4]);
+        assert_eq!(retry.update, "update");
         fixture.dictation.end_update();
         fixture
             .dictation

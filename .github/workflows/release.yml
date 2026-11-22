@@ -668,7 +668,7 @@ jobs:
           for manifest in "${manifests[@]}"; do arguments+=(--manifest "$manifest"); done
           python3 scripts/update_release.py generate "${arguments[@]}" \
             --output release/publish --repository "$GITHUB_REPOSITORY" \
-            --tag "$RELEASE_TAG" --version "${RELEASE_TAG#v}" \
+            --tag "$RELEASE_TAG" \
             --pub-date "${{ steps.draft.outputs.pub_date }}" \
             --notes-file release/release-notes.md \
             --signature-verifier target/release/whispernow-update-signature \
