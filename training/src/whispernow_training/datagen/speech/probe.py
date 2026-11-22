@@ -208,12 +208,33 @@ def decode_segment(recognizer, samples: np.ndarray) -> tuple[str, float]:
     return stream.result.text, elapsed
 
 
-_SENTENCE_ENDINGS = (".", "!", "?", "…")
-_CLOSING = "\"')]”’»"
+_SENTENCE_ENDINGS = (".", "!", "?", "…", "。", "！", "？")
+_CLOSING_MARKS = "\"')]”’»"
+_SILENCE_HALLUCINATIONS = {
+    "thank you for watching",
+    "thanks for watching",
+    "thank you so much for watching",
+    "thank you for watching and see you next time",
+    "thanks for watching and see you next time",
+    "please subscribe",
+    "like and subscribe",
+    "subtitles by the amara.org community",
+    "[blank_audio]",
+    "[silence]",
+    "[music]",
+    "(music)",
+}
+
+
+def _is_silence_hallucination(text: str) -> bool:
+    end = len(text)
+    while end and (text[end - 1] in _SENTENCE_ENDINGS or text[end - 1].isspace()):
+        end -= 1
+    return text[:end].lower() in _SILENCE_HALLUCINATIONS
 
 
 def _keeps_capital(text: str) -> bool:
-    word = re.sub(r"[^\w]+$", "", text.split()[0]) if text.split() else ""
+    word = re.sub(r"[\W_]+$", "", text.split(maxsplit=1)[0])
     if word == "I" or word.startswith(("I'", "I’")):
         return True
     letters = [c for c in word if c.isalpha()]
@@ -221,15 +242,14 @@ def _keeps_capital(text: str) -> bool:
 
 
 def join_segment_texts(texts) -> str:
-    """Parity with `join_segment_texts` in whispernow-core `workflow/join.rs`: a segment that continues a sentence starts in lower case."""
     joined = ""
     for text in (t.strip() for t in texts):
-        if not text:
+        if not text or _is_silence_hallucination(text):
             continue
         if not joined:
             joined = text
             continue
-        continues = not joined.rstrip(_CLOSING).endswith(_SENTENCE_ENDINGS)
+        continues = not joined.rstrip(_CLOSING_MARKS).endswith(_SENTENCE_ENDINGS)
         joined += " " + (text[0].lower() + text[1:] if continues and not _keeps_capital(text) else text)
     return joined
 

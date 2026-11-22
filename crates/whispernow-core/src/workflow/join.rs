@@ -75,48 +75,22 @@ fn keeps_capital(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::collections::BTreeMap;
+
+    use super::join_segment_texts;
 
     #[test]
-    fn continuing_segments_start_in_lower_case() {
-        assert_eq!(
-            join_segment_texts(["So we went", "To the store.", "Then home"]),
-            "So we went to the store. Then home"
-        );
-        assert_eq!(
-            join_segment_texts(["He said \"stop.\"", "Nobody moved"]),
-            "He said \"stop.\" Nobody moved"
-        );
-    }
-
-    #[test]
-    fn i_and_acronyms_keep_their_capitals() {
-        assert_eq!(
-            join_segment_texts(["and then", "I left", "I'm back", "NASA called", "A plan"]),
-            "and then I left I'm back NASA called a plan"
-        );
-    }
-
-    #[test]
-    fn segments_join_with_single_spaces_and_blanks_are_skipped() {
-        assert_eq!(
-            join_segment_texts(["  one.  ", "", " ", "Two."]),
-            "one. Two."
-        );
-        assert_eq!(join_segment_texts(Vec::<&str>::new()), "");
-    }
-
-    #[test]
-    fn whole_segment_hallucinations_are_recognized_case_insensitively() {
-        assert!(is_silence_hallucination(" Thank you for watching! "));
-        assert!(is_silence_hallucination("THANKS FOR WATCHING."));
-        assert!(is_silence_hallucination("[BLANK_AUDIO]"));
-        assert!(is_silence_hallucination(
-            "Subtitles by the Amara.org community"
-        ));
-        assert!(!is_silence_hallucination(
-            "Thank you for watching the kids today."
-        ));
-        assert!(!is_silence_hallucination("Thank you."));
+    fn shared_segment_join_cases() {
+        let cases: BTreeMap<String, (Vec<String>, String)> = serde_json::from_str(include_str!(
+            "../../../../training/tests/fixtures/segment_joins.json"
+        ))
+        .expect("segment join fixtures");
+        for (name, (texts, expected)) in cases {
+            assert_eq!(
+                join_segment_texts(texts.iter().map(String::as_str)),
+                expected,
+                "{name}"
+            );
+        }
     }
 }

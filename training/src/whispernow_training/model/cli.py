@@ -54,12 +54,6 @@ def cmd_eval(args: argparse.Namespace) -> None:
 
         def produce(rows):
             return asyncio.run(evaluate.generate_server(args.server, rows, args.concurrency, args.repeat_penalty, repeat_last_n))
-    elif args.checkpoint:
-        out_dir = RUNS / args.run / f"eval-{args.checkpoint}"
-        generation = evaluate.hf_generation(RUNS / args.run / args.checkpoint, args.repeat_penalty)
-
-        def produce(rows):
-            return evaluate.generate_hf(RUNS / args.run / args.checkpoint, rows, repeat_penalty=args.repeat_penalty)
     else:
         out_dir = RUNS / args.run / "eval"
         generation = evaluate.hf_generation(RUNS / args.run / "model", args.repeat_penalty)
@@ -208,7 +202,6 @@ def main() -> None:
     eval_parser.add_argument("--server", help="OpenAI-compatible base URL of llama-server, e.g. http://127.0.0.1:8080/v1")
     eval_parser.add_argument("--label", default="server", help="names the eval-<label> directory for --server, or for --teacher")
     eval_parser.add_argument("--concurrency", type=int, default=4)
-    eval_parser.add_argument("--checkpoint", help="an epoch checkpoint of the run, e.g. epoch-1; scores go to eval-<checkpoint>")
     eval_parser.add_argument(
         "--repeat-penalty", type=float, default=None, help="decode with this repeat penalty instead of the served one; scores go to <eval dir>-rp<value>"
     )

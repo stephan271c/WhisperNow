@@ -9,7 +9,7 @@ resumes from it.
     modal run -e main modal_train.py::prefetch --config configs/lfm25-2.6b.toml
     modal run -e main modal_train.py --config configs/lfm25-2.6b.toml --gpu H100 --probe-steps 50
     modal run --detach -e main modal_train.py --config configs/lfm25-2.6b.toml --name NAME --gpu H100
-    modal volume get -e main whispernow-runs NAME runs/
+    modal volume get -e main whispernow-runs NAME/model runs/NAME/
 """
 
 from __future__ import annotations

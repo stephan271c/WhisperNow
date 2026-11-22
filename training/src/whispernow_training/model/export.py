@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from ..datagen.paths import CACHE
 from . import prompt
@@ -82,28 +83,40 @@ def gguf_path(run_dir: Path, quant: str) -> Path:
 
 
 def export(run_dir: Path, quants: list[str]) -> list[Path]:
-    """Converts `run_dir/model` to a BF16 GGUF, then quantizes it to each of `quants`."""
-    full = gguf_path(run_dir, "BF16")
-    full.parent.mkdir(parents=True, exist_ok=True)
-    if not full.exists():
-        convert = [sys.executable, str(LLAMA_CPP / "src" / "convert_hf_to_gguf.py"), str(run_dir / "model"),
-                   "--outfile", str(full), "--outtype", "bf16"]
-        # transformers loads Qwen3.5 without its multi-token-prediction block and saves it without
-        # one, but keeps the block in the config, so the converter would expect its weights.
-        if json.loads((run_dir / "model" / "config.json").read_text()).get("mtp_num_hidden_layers"):
-            convert.append("--no-mtp")
-        subprocess.run(
-            convert,
-            check=True,
-            env={**os.environ, "PYTHONPATH": str(LLAMA_CPP / "src" / "gguf-py")},
-        )
-    made = [full]
-    for quant in quants:
-        target = gguf_path(run_dir, quant)
-        if not target.exists():
-            subprocess.run([str(binary("llama-quantize")), str(full), str(target), quant], check=True)
-        made.append(target)
-    return made
+    """Reuses the run's BF16 GGUF or converts one for this export."""
+    requested = {quant: gguf_path(run_dir, quant) for quant in quants}
+    missing = [(quant, path) for quant, path in requested.items() if not path.exists()]
+    if not missing:
+        return list(requested.values())
+
+    bf16 = gguf_path(run_dir, "BF16")
+    bf16.parent.mkdir(parents=True, exist_ok=True)
+    with TemporaryDirectory(dir=bf16.parent, prefix=".gguf-export-") as directory:
+        scratch = Path(directory)
+        source = bf16
+        if not bf16.exists():
+            source = scratch / bf16.name
+            convert = [sys.executable, str(LLAMA_CPP / "src" / "convert_hf_to_gguf.py"), str(run_dir / "model"),
+                       "--outfile", str(source), "--outtype", "bf16"]
+            # transformers loads Qwen3.5 without its multi-token-prediction block and saves it without
+            # one, but keeps the block in the config, so the converter would expect its weights.
+            if json.loads((run_dir / "model" / "config.json").read_text()).get("mtp_num_hidden_layers"):
+                convert.append("--no-mtp")
+            subprocess.run(
+                convert,
+                check=True,
+                env={**os.environ, "PYTHONPATH": str(LLAMA_CPP / "src" / "gguf-py")},
+            )
+            if "BF16" in requested:
+                source = source.replace(bf16)
+
+        for quant, target in missing:
+            if quant == "BF16":
+                continue
+            temporary = scratch / target.name
+            subprocess.run([str(binary("llama-quantize")), str(source), str(temporary), quant], check=True)
+            temporary.replace(target)
+    return list(requested.values())
 
 
 def server_command(

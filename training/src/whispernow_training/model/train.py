@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import math
+import shutil
 import time
 from pathlib import Path
 
@@ -81,46 +82,6 @@ def load_model(path: str, dtype: torch.dtype, revision: str = ""):
     )
 
 
-def checkpoint_dir(out: Path, epoch: int) -> Path:
-    return out / f"epoch-{epoch}"
-
-
-def _bf16_state_dict(model) -> dict[str, torch.Tensor]:
-    """The parameters as bf16 copies on the CPU; the model is untouched.
-
-    Buffers keep their dtype: LFM2-MoE's routing bias is fp32 in the base checkpoint, and rounding it
-    to bf16 changes which experts some tokens go to.
-    """
-    buffers = {name for name, _ in model.named_buffers()}
-    return {name: tensor.detach().to("cpu", tensor.dtype if name in buffers else torch.bfloat16)
-            for name, tensor in model.state_dict().items()}
-
-
-class EpochCheckpoints(TrainerCallback):
-    """Saves a loadable bf16 model after every epoch but the last, whose model is `model/`.
-
-    A checkpoint mid-schedule was taken before the learning rate decayed, so it scores somewhat
-    below a run that ends at that epoch; it shows the trend, not the best a shorter run can do.
-    """
-
-    def __init__(self, out: Path, epochs: float, tokenizer) -> None:
-        self.out, self.epochs, self.tokenizer = out, epochs, tokenizer
-        self.at: dict[int, int] = {}
-
-    def on_train_begin(self, args, state, control, **kwargs):
-        self.at = {round(state.max_steps * epoch / self.epochs): epoch for epoch in range(1, math.ceil(self.epochs))}
-
-    def on_step_end(self, args, state, control, model=None, **kwargs):
-        epoch = self.at.get(state.global_step)
-        if epoch is None or model is None:
-            return
-        target = checkpoint_dir(self.out, epoch)
-        model.generation_config.eos_token_id = self.tokenizer.eos_token_id
-        model.generation_config.pad_token_id = self.tokenizer.pad_token_id
-        model.save_pretrained(target, state_dict=_bf16_state_dict(model))
-        self.tokenizer.save_pretrained(target)
-
-
 class StopOnNonFiniteGradients(TrainerCallback):
     """Stops at the first logged non-finite gradient norm: clipping turns it into NaN weights for the rest of the run.
 
@@ -128,8 +89,12 @@ class StopOnNonFiniteGradients(TrainerCallback):
     tokens, and the weights never recovered.
     """
 
+    def __init__(self) -> None:
+        self.stopped = False
+
     def on_log(self, args, state, control, logs=None, **kwargs):
         if logs and "grad_norm" in logs and not math.isfinite(logs["grad_norm"]):
+            self.stopped = True
             control.should_training_stop = True
 
 
@@ -191,8 +156,9 @@ def train(config: TrainConfig, out: Path, callbacks: list[TrainerCallback] = ())
 
     train_rows = load_rows([TRAINING_ROOT / config.build / "train.jsonl"], config.train_rows or None)
     eval_rows = load_split("val", VAL_ROWS, TRAINING_ROOT / config.build)
+    checkpoints = out / "checkpoints"
     common = dict(
-        output_dir=str(out / "checkpoints"),
+        output_dir=str(checkpoints),
         learning_rate=config.learning_rate,
         num_train_epochs=config.epochs,
         max_steps=config.max_steps or -1,
@@ -218,8 +184,8 @@ def train(config: TrainConfig, out: Path, callbacks: list[TrainerCallback] = ())
         # modal_train.py's containers have four CPUs.
         dataset_num_proc=4,
     )
-    callbacks = [*callbacks, StopOnNonFiniteGradients(),
-                 *([] if config.max_steps else [EpochCheckpoints(out, config.epochs, tokenizer)])]
+    gradient_stop = StopOnNonFiniteGradients()
+    callbacks = [*callbacks, gradient_stop]
     if config.checkpoint_minutes:
         callbacks.append(TimedCheckpoints(config.checkpoint_minutes))
     if config.pause_at_step:
@@ -253,7 +219,8 @@ def train(config: TrainConfig, out: Path, callbacks: list[TrainerCallback] = ())
     trainable = sum(p.numel() for p in trainer.model.parameters() if p.requires_grad)
 
     trained = trainer.model
-    # Buffers keep their dtype, as in `_bf16_state_dict`.
+    # Buffers keep their dtype: LFM2-MoE's routing bias is fp32 in the base checkpoint, and rounding it
+    # to bf16 changes which experts some tokens go to.
     for parameter in trained.parameters():
         parameter.data = parameter.data.to(torch.bfloat16)
     trained.generation_config.eos_token_id = tokenizer.eos_token_id
@@ -274,4 +241,6 @@ def train(config: TrainConfig, out: Path, callbacks: list[TrainerCallback] = ())
         "log_history": trainer.state.log_history,
     }
     (out / "train.json").write_text(json.dumps(summary, indent=2) + "\n", encoding="utf-8")
+    if trainer.state.global_step >= trainer.state.max_steps and not gradient_stop.stopped:
+        shutil.rmtree(checkpoints, ignore_errors=True)
     return summary

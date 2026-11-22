@@ -3,6 +3,7 @@
 import json
 import random
 import wave
+from pathlib import Path
 from types import SimpleNamespace
 
 import numpy as np
@@ -73,14 +74,12 @@ def test_a_long_segment_is_cut_below_each_models_maximum():
         assert all(cap - 2 * probe.FRAME < end - start <= cap for start, end in segments[:-1])
 
 
-def test_join_lowercases_a_continuing_segment_but_keeps_i_and_acronyms():
-    assert probe.join_segment_texts(["So we went", "To the store.", "Then home"]) == "So we went to the store. Then home"
-    assert probe.join_segment_texts(["He said \"stop.\"", "Nobody moved"]) == "He said \"stop.\" Nobody moved"
-    assert (
-        probe.join_segment_texts(["and then", "I left", "I'm back", "NASA called", "A plan"])
-        == "and then I left I'm back NASA called a plan"
-    )
-    assert probe.join_segment_texts(["  one.  ", "", " ", "Two."]) == "one. Two."
+JOIN_CASES = json.loads((Path(__file__).parent / "fixtures" / "segment_joins.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.parametrize("texts, expected", JOIN_CASES.values(), ids=list(JOIN_CASES))
+def test_join_segment_texts(texts, expected):
+    assert probe.join_segment_texts(texts) == expected
 
 
 @pytest.mark.parametrize("keep_audio", [True, False])

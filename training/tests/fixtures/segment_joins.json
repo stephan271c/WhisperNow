@@ -1,0 +1,29 @@
+{
+  "empty": [[], ""],
+  "blanks": [["  one.  ", "", " \t", "Two."], "one. Two."],
+  "continuation": [
+    ["So we went", "To the store.", "Then home"],
+    "So we went to the store. Then home"
+  ],
+  "closing marks": [
+    ["He said \"stop.\"", "Nobody moved!”)", "We waited…»", "Then left"],
+    "He said \"stop.\" Nobody moved!”) We waited…» Then left"
+  ],
+  "pronouns and acronyms": [
+    ["and then", "I, for one", "I'm back", "I’ve called", "NASA called", "A plan"],
+    "and then I, for one I'm back I’ve called NASA called a plan"
+  ],
+  "silence marker": [["Start.", "[BLANK_AUDIO]", "Finish."], "Start. Finish."],
+  "silence phrases": [
+    [" Thank you for watching! ", "THANKS FOR WATCHING。 ！", "Subtitles by the Amara.org community", "(MUSIC)"],
+    ""
+  ],
+  "dictated phrases": [
+    ["Thank you for watching the kids today.", "Thank you."],
+    "Thank you for watching the kids today. Thank you."
+  ],
+  "CJK sentence endings": [
+    ["始めます。", "First！", "Second？", "Third"],
+    "始めます。 First！ Second？ Third"
+  ]
+}
