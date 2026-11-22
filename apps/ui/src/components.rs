@@ -343,8 +343,7 @@ fn Page(route: Route) -> Element {
         .read()
         .settings
         .as_ref()
-        .map(|view| view.warnings.clone())
-        .unwrap_or_default();
+        .map_or_default(|view| view.warnings.clone());
     match route {
         Route::Home => rsx! { HomePage {} },
         Route::Setup => rsx! { SetupScreen {} },

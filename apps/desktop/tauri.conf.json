@@ -67,6 +67,7 @@
       "../../LICENSE": "licenses/LICENSE",
       "../../release/NATIVE_DEPENDENCIES.md": "licenses/NATIVE_DEPENDENCIES.md",
       "../../release/native-licenses/Apache-2.0.txt": "licenses/Apache-2.0.txt",
+      "../../release/native-licenses/kaldi-Apache-2.0.txt": "licenses/kaldi-Apache-2.0.txt",
       "../../release/native-licenses/kissfft-BSD-3-Clause.txt": "licenses/kissfft-BSD-3-Clause.txt",
       "../../release/native-licenses/lfm-open-license-v1.0.txt": "licenses/lfm-open-license-v1.0.txt",
       "../../release/native-licenses/llama.cpp-MIT.txt": "licenses/llama.cpp-MIT.txt",

@@ -33,7 +33,7 @@ This directory builds the **WhisperNow Cleanup** dataset, then trains, evaluates
 
   `heard` and `cutoff` run Kokoro on the GPU by default. That needs the CUDA 13 build (`uv sync --inexact --extra audio-gpu`) and the float `kokoro-multi-lang-v1_0` in `.cache/tts/`. Pass `--tts-provider cpu` to use the int8 model on the CPU.
 
-  The app uses sherpa-onnx 2.0.0, but 2.0 ignores the eSpeak data Kokoro reads here and shifts Parakeet's transcripts slightly, so the speech steps stay on 1.13.6.
+  The app uses sherpa-onnx 2.0.3, but 2.0 ignores the eSpeak data Kokoro reads here and shifts Parakeet's transcripts slightly, so the speech steps stay on 1.13.6.
 - **Training** needs `uv sync --extra train` (torch with CUDA 13.0 wheels, transformers and TRL). Run model commands as `uv run --extra train cleanup …`. Syncing one extra removes the others, so name each one you need: `uv sync --extra audio --extra train`.
 - **Export and serving** use llama.cpp release **b12048** in `.cache/llama.cpp/`: the release source in `src/` (for `convert_hf_to_gguf.py`) and the release binaries in `cuda/llama-b12048/` and `cpu/llama-b12048/`. `cleanup build-server [--cpu]` builds the patched llama-server into `.cache/llama.cpp/draft-text/build-{cuda,cpu}/`. The build takes about 10 minutes; run it under the CPU and I/O limits AGENTS.md sets for Cargo.
 - **LLM settings** come from the repo-root `.env` ([below](#llm-roles)). `datagen publish` needs `hf auth login`.

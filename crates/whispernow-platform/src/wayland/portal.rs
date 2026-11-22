@@ -150,7 +150,7 @@ impl OutputSession {
             .select_devices(
                 &self.session,
                 SelectDevicesOptions::default()
-                    .set_devices(Some(DeviceType::Keyboard.into()))
+                    .set_devices(DeviceType::KEYBOARD)
                     .set_persist_mode(PersistMode::ExplicitlyRevoked)
                     .set_restore_token(restore_token.as_deref()),
             )
@@ -165,7 +165,7 @@ impl OutputSession {
             .map_err(map_portal_error)?
             .response()
             .map_err(map_portal_error)?;
-        if !selected.devices().contains(DeviceType::Keyboard) {
+        if !selected.devices().contains(DeviceType::KEYBOARD) {
             return Err(PortalOutputError::KeyboardUnavailable);
         }
         if !selected.is_clipboard_enabled() {

@@ -190,7 +190,7 @@ fn ProviderRows(
         AutosaveRow { id: "provider-endpoint", title: "API endpoint",
             description: (provider != LlmProvider::Custom).then(|| "Leave empty for the default address.".to_owned()),
             setting: SettingKey::ProviderEndpoint,
-            DraftText { value: provider_settings.api_base.as_ref().map(ProviderEndpoint::expose_url).unwrap_or_default().to_owned(),
+            DraftText { value: provider_settings.api_base.as_ref().map_or_default(ProviderEndpoint::expose_url).to_owned(),
                 disabled,
                 oncommit: move |value: String| {
                     let value = value.trim();

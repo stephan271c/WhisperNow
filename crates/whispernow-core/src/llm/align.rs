@@ -137,11 +137,11 @@ impl WordAligner {
 
     fn join(&self, from: usize, to: usize, lead: bool) -> Vec<u8> {
         let mut out = Vec::new();
-        for index in from..to.min(self.words.len()) {
-            if lead || index > from {
+        for (index, word) in self.words.iter().take(to).skip(from).enumerate() {
+            if lead || index > 0 {
                 out.push(b' ');
             }
-            out.extend_from_slice(&self.words[index]);
+            out.extend_from_slice(word);
         }
         out
     }

@@ -13,14 +13,14 @@ members = [
 [workspace.package]
 version = "0.2.2"
 edition = "2024"
-rust-version = "1.99"
+rust-version = "1.100"
 license = "MIT"
 authors = ["WhisperNow contributors"]
 repository = "https://github.com/stephan271c/WhisperNow"
 
 [workspace.dependencies]
 arboard = { version = "=3.7.0", default-features = false, features = ["image-data"] }
-ashpd = { version = "=0.13.13", default-features = false, features = ["tokio", "tracing"] }
+ashpd = { version = "=0.14.3", default-features = false, features = ["tokio", "tracing"] }
 base64 = "=0.23.1"
 bzip2 = "=0.6.1"
 cpal = "=0.18.2"
@@ -30,7 +30,7 @@ dioxus-ssr = "=0.7.10"
 futures-util = "=0.3.34"
 gdk = "=0.18.2"
 libc = "=0.2.191"
-libloading = "=0.9.0"
+libloading = "=0.9.1"
 hound = "=3.5.1"
 minisign-verify = "=0.3.0"
 objc2 = "=0.6.5"
@@ -39,31 +39,31 @@ objc2-application-services = { version = "=0.3.2", default-features = false }
 objc2-core-foundation = { version = "=0.3.2", default-features = false }
 objc2-core-graphics = { version = "=0.3.2", default-features = false }
 objc2-foundation = { version = "=0.3.2", default-features = false }
-js-sys = "=0.3.106"
-keyring-core = "=1.0.1"
+js-sys = "=0.3.107"
+keyring-core = "=1.1.0"
 apple-native-keyring-store = { version = "=1.0.2", features = ["keychain"] }
 dbus-secret-service-keyring-store = { version = "=1.0.1", features = ["crypto-rust"] }
 windows-native-keyring-store = { version = "=1.1.0", default-features = false }
-rig-core = { version = "=0.45.0", default-features = false }
-rig-reqwest = { version = "=0.45.0", default-features = false, features = ["rustls"] }
+rig-core = { version = "=0.47.0", default-features = false }
+rig-reqwest = { version = "=0.47.0", default-features = false, features = ["rustls"] }
 reqwest = { version = "=0.13.5", default-features = false, features = ["json", "stream", "rustls"] }
-rusqlite = { version = "=0.41.0", default-features = false, features = ["bundled"] }
-rubato = "=5.0.1"
+rusqlite = { version = "=0.43.0", default-features = false, features = ["bundled"] }
+rubato = "=5.1.0"
 semver = "=1.0.28"
 serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.154"
 serde-wasm-bindgen = "=0.6.5"
 sha2 = { version = "=0.11.1", features = ["zeroize"] }
-sherpa-onnx = { version = "=2.0.0", default-features = false, features = ["static"] }
+sherpa-onnx = { version = "=2.0.3", default-features = false, features = ["static"] }
 tar = { version = "=0.4.46", default-features = false }
-tauri-build = "=2.7.4"
+tauri-build = "=2.7.6"
 tauri-plugin-global-shortcut = "=2.4.1"
 tauri-plugin-autostart = "=2.7.0"
-tauri-plugin-single-instance = "=2.5.4"
+tauri-plugin-single-instance = "=2.5.5"
 tauri-plugin-process = "=2.4.0"
 # Without `zip`: it only unpacks .zip-wrapped Windows updates, and ours are the NSIS .exe
 # (`createUpdaterArtifacts: true`). Its zip 4.6.1 fails `cargo audit` (RUSTSEC-2026-0367..0369).
-tauri-plugin-updater = { version = "=2.14.0", default-features = false, features = ["rustls-tls", "system-proxy"] }
+tauri-plugin-updater = { version = "=2.14.1", default-features = false, features = ["rustls-tls", "system-proxy"] }
 tempfile = "=3.27.0"
 thiserror = "=2.0.21"
 time = { version = "=0.3.55", features = ["formatting", "parsing"] }
@@ -71,10 +71,10 @@ tokio = { version = "=1.54.1", features = ["fs", "io-util", "macros", "rt-multi-
 tokio-util = { version = "=0.7.20", default-features = false }
 tracing = "=0.1.44"
 tracing-subscriber = { version = "=0.3.23", features = ["env-filter", "fmt"] }
-url = "=2.5.8"
-zeroize = "=1.9.1"
-wasm-bindgen = "=0.2.129"
-wasm-bindgen-futures = "=0.4.79"
+url = "=2.5.9"
+zeroize = "=1.9.2"
+wasm-bindgen = "=0.2.130"
+wasm-bindgen-futures = "=0.4.80"
 webkit2gtk-sys = "=2.0.2"
 
 [workspace.lints.rust]

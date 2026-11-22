@@ -289,7 +289,7 @@ impl CallbackPorts {
         let mut buffer = match self.available.try_recv() {
             Ok(buffer) => buffer,
             Err(TryRecvError::Empty | TryRecvError::Disconnected) => {
-                add_dropped(&self.dropped_frames, data.len() / self.channels.get());
+                add_dropped(&self.dropped_frames, data.len() / self.channels);
                 return;
             }
         };
@@ -308,7 +308,7 @@ impl CallbackPorts {
         if let Err(TrySendError::Full(buffer) | TrySendError::Disconnected(buffer)) =
             self.chunks.try_send(buffer)
         {
-            add_dropped(&self.dropped_frames, buffer.len() / self.channels.get());
+            add_dropped(&self.dropped_frames, buffer.len() / self.channels);
             let _ = self.recycle.try_send(buffer);
         }
     }

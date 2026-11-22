@@ -134,7 +134,7 @@ jobs:
           rustup toolchain install
           python3 scripts/check_rust_toolchain.py
           cargo install dioxus-cli --version 0.7.10 --locked
-          cargo install tauri-cli --version 2.12.4 --locked
+          cargo install tauri-cli --version 2.12.6 --locked
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: Check and test the Rust application
         run: |
@@ -212,7 +212,7 @@ jobs:
         shell: bash
         run: |
           # This release honours LINUXDEPLOY_EXCLUDED_LIBRARIES. Tauri uses whatever copy is
-          # already in its tool cache, named for tauri-bundler 2.10.4's linuxdeploy commit.
+          # already in its tool cache, named for tauri-bundler 2.10.6's linuxdeploy commit.
           set -euo pipefail
           linuxdeploy="${XDG_CACHE_HOME:-$HOME/.cache}/tauri/linuxdeploy-07333c6-x86_64.AppImage"
           mkdir -p "$(dirname "$linuxdeploy")"

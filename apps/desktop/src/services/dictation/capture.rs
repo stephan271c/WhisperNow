@@ -134,8 +134,7 @@ impl AudioSink for RecordingSink {
         let segments = audio
             .segmenter
             .as_mut()
-            .map(|segmenter| segmenter.push(accepted))
-            .unwrap_or_default();
+            .map_or_default(|segmenter| segmenter.push(accepted));
         let segment_ended = !segments.is_empty();
         audio.segments.extend(segments);
         self.captured_samples
