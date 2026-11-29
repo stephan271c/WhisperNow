@@ -27,7 +27,7 @@
         "minHeight": 520,
         "center": true,
         "visible": false,
-        "transparent": false,
+        "transparent": true,
         "acceptFirstMouse": true,
         "titleBarStyle": "Overlay",
         "hiddenTitle": true,

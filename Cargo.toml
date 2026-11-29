@@ -75,6 +75,7 @@ url = "=2.5.8"
 zeroize = "=1.9.1"
 wasm-bindgen = "=0.2.129"
 wasm-bindgen-futures = "=0.4.79"
+webkit2gtk-sys = "=2.0.2"
 
 [workspace.lints.rust]
 unsafe_code = "warn"

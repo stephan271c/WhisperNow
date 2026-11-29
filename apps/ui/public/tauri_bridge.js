@@ -110,6 +110,14 @@ export function applyTheme(theme) {
   }
 }
 
+// The desktop adds `opaque` to the URL of every window it couldn't make transparent; each
+// window's styles give `[data-opaque]` a look that needs no see-through pixels.
+export function markOpaqueWindow() {
+  if (new URLSearchParams(window.location.search).has("opaque")) {
+    document.documentElement.dataset.opaque = "";
+  }
+}
+
 // Window chrome. The desktop leaves the main window undecorated where the page draws its own
 // titlebar, and keeps the native macOS buttons over the page, so the page asks the window
 // rather than guessing from the platform.

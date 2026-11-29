@@ -13,6 +13,7 @@ mod tray;
 mod updater;
 #[cfg(target_os = "linux")]
 mod wayland_shortcuts;
+mod webkitgtk;
 
 use std::{io, sync::Arc, time::Duration};
 
@@ -96,8 +97,23 @@ registered_commands![
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let nvidia = webkitgtk::nvidia_renders_windows();
+    if nvidia && std::env::var_os(webkitgtk::DMABUF_RENDERER_SWITCH).is_none() {
+        // SAFETY: nothing has started a thread yet, so nothing else reads the environment.
+        #[allow(unsafe_code, reason = "set_var races with other threads")]
+        unsafe {
+            std::env::set_var(webkitgtk::DMABUF_RENDERER_SWITCH, "1");
+        }
+    }
+    let opaque_windows = webkitgtk::wipes_transparent_windows();
     whispernow_platform::init_logging();
     tracing::info!(version = env!("CARGO_PKG_VERSION"), "starting WhisperNow");
+    if nvidia {
+        tracing::info!("NVIDIA renders the windows: no DMA-BUF renderer");
+    }
+    if opaque_windows {
+        tracing::info!("WebKitGTK 2.54 without DMA-BUF: opaque windows");
+    }
     let (shortcut_events, shortcut_receiver) = tokio::sync::mpsc::unbounded_channel();
     let plugin_shortcut_events = shortcut_events.clone();
     let native_wayland = native_wayland_session();
@@ -157,11 +173,15 @@ pub fn run() {
         shortcut_events,
         shortcut_receiver,
     };
+    let mut context = tauri::generate_context!();
+    if opaque_windows {
+        webkitgtk::make_transparent_windows_opaque(context.config_mut());
+    }
     let application = builder
         .setup(move |app| setup(app, startup))
         .on_window_event(on_window_event)
         .invoke_handler(invoke_handler())
-        .build(tauri::generate_context!())
+        .build(context)
         .unwrap_or_else(|error| panic!("Tauri setup failed: {error}"));
     application.run(on_run_event);
 }

@@ -56,6 +56,7 @@ pub fn app() -> Element {
     // Follows a theme change at once; the recording bar uses theme-independent inverse colours.
     let theme = use_memo(move || management.read().theme_attribute());
     use_effect(move || client::apply_theme(theme()));
+    use_hook(client::mark_opaque_window);
     use_effect(client::track_scroll_activity);
     let mut listeners = use_signal(|| None::<ListenerOwner>);
     use_future(move || async move {

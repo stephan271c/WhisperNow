@@ -157,11 +157,27 @@ fn recording_bar_never_steals_focus() {
 }
 
 #[test]
-fn settings_window_is_opaque_so_webkitgtk_paints_it() {
-    // A transparent settings window rendered blank on NVIDIA under Wayland (issue #4).
+fn settings_window_is_transparent_so_linux_chrome_can_round_its_corners() {
     let config: serde_json::Value =
         serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid JSON");
-    assert_eq!(settings_window(&config)["transparent"], false);
+    let settings_window = config["app"]["windows"]
+        .as_array()
+        .expect("configured windows")
+        .iter()
+        .find(|window| window["label"] == SETTINGS_WINDOW)
+        .expect("settings window");
+    assert_eq!(settings_window["transparent"], true);
+}
+
+#[test]
+fn every_transparent_window_turns_opaque_and_tells_its_page() {
+    let mut config: tauri::Config =
+        serde_json::from_str(include_str!("../tauri.conf.json")).expect("valid config");
+    crate::webkitgtk::make_transparent_windows_opaque(&mut config);
+    for window in &config.app.windows {
+        assert!(!window.transparent);
+        assert!(window.url.to_string().ends_with("&opaque"));
+    }
 }
 
 fn settings_window(config: &serde_json::Value) -> &serde_json::Value {

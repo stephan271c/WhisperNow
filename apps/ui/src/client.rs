@@ -182,6 +182,9 @@ pub(crate) fn apply_theme(theme: Option<&str>) {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+pub(crate) const fn mark_opaque_window() {}
+
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) const fn reset_settings_scroll() {}
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -281,6 +284,9 @@ mod wasm {
 
         #[wasm_bindgen(js_name = applyTheme)]
         pub(crate) fn apply_theme(theme: Option<&str>);
+
+        #[wasm_bindgen(js_name = markOpaqueWindow)]
+        pub(crate) fn mark_opaque_window();
 
         #[wasm_bindgen(catch, js_name = windowFrame)]
         async fn window_frame_js() -> Result<JsValue, JsValue>;

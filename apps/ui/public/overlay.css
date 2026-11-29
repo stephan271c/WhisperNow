@@ -11,6 +11,9 @@
   justify-content: flex-end;
   width: 100%;
   height: 100%;
+  /* GTK keeps a window that can't be resized at least as tall as its content's natural height,
+     and counts a natural height of 0 as 200 px. WebKit gives the page's height while the window
+     is still hidden at 1×1, where this padding is all the height the page has. */
   padding: var(--space-2);
 }
 
@@ -36,6 +39,18 @@
   background: var(--color-surface);
   /* The window edge is --space-2 away and clips anything larger into a visible square. */
   box-shadow: var(--shadow-1);
+}
+
+/* An opaque window can't show the desktop around the pill, so the window takes the pill's colour
+   and centres it. */
+[data-opaque] .overlay {
+  justify-content: center;
+  background: var(--color-inverse-surface);
+}
+
+[data-opaque] .overlay-pill {
+  border-color: transparent;
+  box-shadow: none;
 }
 
 /* Transparent rather than removed, so the status line stays in the accessibility tree. */

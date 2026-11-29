@@ -7640,6 +7640,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "webkit2gtk-sys",
  "whispernow-core",
  "whispernow-domain",
  "whispernow-platform",
