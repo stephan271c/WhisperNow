@@ -6,9 +6,6 @@ use whispernow_domain::VocabularyReplacement;
 use super::join::join_segment_texts;
 use crate::{audio::AudioLevelAccumulator, llm::CleanupFallback};
 
-const NO_AUDIO_PEAK_THRESHOLD: f32 = 0.000_5;
-const NO_AUDIO_RMS_THRESHOLD: f32 = 0.000_1;
-
 /// Has not yet caused history or output side effects.
 #[derive(Clone, PartialEq)]
 pub struct PreparedTranscript {
@@ -87,11 +84,11 @@ pub fn apply_vocabulary_replacements(text: &str, replacements: &[VocabularyRepla
     })
 }
 
-/// Whether a normalized recording holds more than flat device noise. No speech detector runs.
+/// Applies [`AudioLevelSummary::has_microphone_audio`](crate::audio::AudioLevelSummary::has_microphone_audio)
+/// to a whole recording.
 #[must_use]
 pub fn has_microphone_audio(samples: &[f32]) -> bool {
     let mut levels = AudioLevelAccumulator::default();
     levels.observe(samples);
-    let summary = levels.summary();
-    summary.peak >= NO_AUDIO_PEAK_THRESHOLD || summary.rms >= NO_AUDIO_RMS_THRESHOLD
+    levels.summary().has_microphone_audio()
 }

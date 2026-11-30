@@ -1,9 +1,30 @@
+const NO_AUDIO_PEAK_THRESHOLD: f32 = 0.000_5;
+const NO_AUDIO_RMS_THRESHOLD: f32 = 0.000_1;
+
 /// Holds no audio samples, so it is safe to emit to diagnostics or a recording indicator.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct AudioLevelSummary {
     pub peak: f32,
     pub rms: f32,
     pub sample_count: u64,
+}
+
+impl AudioLevelSummary {
+    /// Whether normalized audio with these levels holds more than flat device noise. No speech
+    /// detector runs.
+    #[must_use]
+    pub fn has_microphone_audio(&self) -> bool {
+        self.peak >= NO_AUDIO_PEAK_THRESHOLD || self.rms >= NO_AUDIO_RMS_THRESHOLD
+    }
+
+    /// The levels of this audio and `next` together.
+    #[must_use]
+    pub fn merge(self, next: Self) -> Self {
+        let mut levels = AudioLevelAccumulator::default();
+        levels.add(self);
+        levels.add(next);
+        levels.summary()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -20,6 +41,16 @@ impl AudioLevelAccumulator {
             self.square_sum += f64::from(sample) * f64::from(sample);
             self.sample_count = self.sample_count.saturating_add(1);
         }
+    }
+
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "sample counts stay far below 2^52"
+    )]
+    fn add(&mut self, summary: AudioLevelSummary) {
+        self.peak = self.peak.max(summary.peak);
+        self.square_sum += f64::from(summary.rms).powi(2) * summary.sample_count as f64;
+        self.sample_count = self.sample_count.saturating_add(summary.sample_count);
     }
 
     #[must_use]
@@ -59,5 +90,19 @@ mod tests {
         assert!((summary.rms - (0.5_f32).sqrt()).abs() < 1.0e-6);
         assert_eq!(summary.sample_count, 4);
         assert_eq!(levels.summary(), AudioLevelSummary::default());
+    }
+
+    #[test]
+    fn merged_summaries_match_the_summary_of_all_their_samples() {
+        let summary = |samples: &[f32]| {
+            let mut levels = AudioLevelAccumulator::default();
+            levels.observe(samples);
+            levels.summary()
+        };
+        let merged = summary(&[0.5, -0.25]).merge(summary(&[0.0, 0.0, 0.75]));
+        let whole = summary(&[0.5, -0.25, 0.0, 0.0, 0.75]);
+        assert_eq!(merged.peak, whole.peak);
+        assert!((merged.rms - whole.rms).abs() < 1.0e-6);
+        assert_eq!(merged.sample_count, whole.sample_count);
     }
 }

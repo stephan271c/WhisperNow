@@ -51,7 +51,7 @@ const POLL_INTERVAL: Duration = Duration::from_millis(50);
 #[derive(Default)]
 struct ProbeState {
     levels: Vec<f32>,
-    peak: f32,
+    overall: AudioLevelSummary,
     capture_failed: bool,
 }
 
@@ -74,7 +74,7 @@ impl AudioSink for LevelProbe {
             if state.levels.len() < MAX_LEVELS {
                 state.levels.push(summary.rms);
             }
-            state.peak = state.peak.max(summary.peak);
+            state.overall = state.overall.merge(summary);
         });
     }
 
@@ -107,7 +107,8 @@ pub(super) fn run(
     }
     Ok(MicrophoneTestResponse {
         levels: state.levels,
-        peak: state.peak,
+        peak: state.overall.peak,
+        heard_audio: state.overall.has_microphone_audio(),
     })
 }
 
@@ -115,7 +116,7 @@ pub(super) fn run(
 mod tests {
     use std::time::Duration;
 
-    use whispernow_core::audio::AudioInputError;
+    use whispernow_core::audio::{AudioInputError, AudioLevelSummary};
 
     use super::run;
     use crate::services::test_support::FakeAudioInput;
@@ -141,5 +142,27 @@ mod tests {
         let error =
             run(&refused, None, Duration::from_mins(1), || false).expect_err("permission denied");
         assert!(error.permission_denied(), "{error:?}");
+    }
+
+    #[test]
+    fn a_test_hears_audio_by_the_rule_dictation_uses() {
+        let heard = |peak, rms| {
+            let window = AudioLevelSummary {
+                peak,
+                rms,
+                sample_count: 800,
+            };
+            run(
+                &FakeAudioInput::hearing(window),
+                None,
+                Duration::ZERO,
+                || false,
+            )
+            .expect("test runs")
+            .heard_audio
+        };
+        assert!(heard(0.005, 0.001), "a quiet microphone is still connected");
+        assert!(!heard(0.0, 0.0));
+        assert!(!heard(0.000_4, 0.000_05));
     }
 }

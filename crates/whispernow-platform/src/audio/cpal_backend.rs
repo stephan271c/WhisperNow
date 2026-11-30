@@ -297,14 +297,7 @@ impl CallbackPorts {
         // Hosts such as WASAPI shared mode or PipeWire may ignore the requested period;
         // growing keeps the whole callback and the grown buffer returns to the pool.
         buffer.reserve(data.len());
-        buffer.extend(data.iter().map(|sample| {
-            let normalized = f32::from_sample(*sample);
-            if normalized.is_finite() {
-                normalized.clamp(-1.0, 1.0)
-            } else {
-                0.0
-            }
-        }));
+        buffer.extend(data.iter().map(|sample| f32::from_sample(*sample)));
         if let Err(TrySendError::Full(buffer) | TrySendError::Disconnected(buffer)) =
             self.chunks.try_send(buffer)
         {

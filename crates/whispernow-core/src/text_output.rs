@@ -12,9 +12,9 @@ use std::{
 use crate::CancellationToken;
 
 /// Lets the clipboard change reach the focused application before the paste keystroke.
-const PASTE_PROPAGATION_DELAY: Duration = Duration::from_millis(80);
+pub const PASTE_PROPAGATION_DELAY: Duration = Duration::from_millis(80);
 /// Gives the target time to read the transcript before the previous clipboard is restored.
-pub const PASTE_RESTORE_DELAY: Duration = Duration::from_millis(400);
+const PASTE_RESTORE_DELAY: Duration = Duration::from_millis(400);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum KeystrokeOutcome<E> {
@@ -22,6 +22,16 @@ pub enum KeystrokeOutcome<E> {
     NotSent(E),
     /// Some input may have reached the target before the failure.
     Uncertain(E),
+}
+
+impl<E> KeystrokeOutcome<E> {
+    #[must_use]
+    pub const fn restore_delay(&self) -> Option<Duration> {
+        match self {
+            Self::Sent | Self::Uncertain(_) => Some(PASTE_RESTORE_DELAY),
+            Self::NotSent(_) => None,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -146,20 +156,20 @@ fn paste_and_restore<P: PastePlatform>(
         restore_if_transcript(platform, text, previous);
         return PasteOutcome::Cancelled;
     }
-    let paste_error = match platform.send_paste_shortcut() {
-        KeystrokeOutcome::Sent => {
-            sent();
-            None
+    let keystroke = platform.send_paste_shortcut();
+    if matches!(keystroke, KeystrokeOutcome::Sent) {
+        sent();
+    }
+    if let Some(delay) = keystroke.restore_delay() {
+        let _wait_completed = platform.wait(delay, &CancellationToken::default());
+    }
+    let restored = restore_if_transcript(platform, text, previous);
+    match keystroke {
+        KeystrokeOutcome::Sent => restored,
+        KeystrokeOutcome::NotSent(error) | KeystrokeOutcome::Uncertain(error) => {
+            PasteOutcome::Failed(error)
         }
-        KeystrokeOutcome::Uncertain(error) => Some(error),
-        KeystrokeOutcome::NotSent(error) => {
-            restore_if_transcript(platform, text, previous);
-            return PasteOutcome::Failed(error);
-        }
-    };
-    let _wait_completed = platform.wait(PASTE_RESTORE_DELAY, &CancellationToken::default());
-    let restore_outcome = restore_if_transcript(platform, text, previous);
-    paste_error.map_or(restore_outcome, PasteOutcome::Failed)
+    }
 }
 
 fn restore_if_transcript<P: PastePlatform>(
@@ -445,9 +455,17 @@ mod tests {
         assert_eq!(run(&mut write), PasteOutcome::Failed("write failed"));
         assert_eq!(write.clipboard.as_deref(), Some("previous"));
 
-        for (shortcut, error) in [
-            (KeystrokeOutcome::NotSent("not sent"), "not sent"),
-            (KeystrokeOutcome::Uncertain("uncertain"), "uncertain"),
+        for (shortcut, error, waits) in [
+            (
+                KeystrokeOutcome::NotSent("not sent"),
+                "not sent",
+                vec![(PASTE_PROPAGATION_DELAY, true)],
+            ),
+            (
+                KeystrokeOutcome::Uncertain("uncertain"),
+                "uncertain",
+                vec![(PASTE_PROPAGATION_DELAY, true), (PASTE_RESTORE_DELAY, true)],
+            ),
         ] {
             let mut desktop = FakeDesktop {
                 shortcut,
@@ -455,6 +473,7 @@ mod tests {
             };
             assert_eq!(run(&mut desktop), PasteOutcome::Failed(error));
             assert_eq!(desktop.clipboard.as_deref(), Some("previous"));
+            assert_eq!(desktop.wait_log, waits);
         }
     }
 

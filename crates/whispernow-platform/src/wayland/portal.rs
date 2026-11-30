@@ -27,7 +27,7 @@ use tokio::{
 };
 use whispernow_core::{
     CancellationToken,
-    text_output::{PASTE_RESTORE_DELAY, PasteOutcome},
+    text_output::{KeystrokeOutcome, PASTE_PROPAGATION_DELAY, PasteOutcome},
 };
 
 use crate::PasteKeys;
@@ -45,11 +45,16 @@ use super::{
 const XK_CONTROL_L: i32 = 0xffe3;
 const XK_SHIFT_L: i32 = 0xffe1;
 const XK_V_LOWER: i32 = 0x0076;
-const BEFORE_PASTE_DELAY: Duration = Duration::from_millis(20);
 
 enum ClipboardSignal {
     OwnerChanged { mime_types: Vec<String> },
     Closed,
+}
+
+#[derive(Debug, Eq, PartialEq)]
+enum PasteInjection {
+    Balanced(KeystrokeOutcome<PortalOutputError>),
+    Unbalanced,
 }
 
 /// Stops the listener and closes the portal session when dropped, so an output
@@ -99,7 +104,6 @@ struct OutputSession {
     cleanup: CloseOnDrop,
     clipboard_state: Arc<Mutex<PortalClipboardState>>,
     advertised_mime_types: Option<Vec<String>>,
-    abandoned: bool,
     accessibility: AccessibilityBus,
 }
 
@@ -116,12 +120,8 @@ impl OutputSession {
         }
     }
 
-    /// Takes in the signals queued so far; true when the session closed, we
-    /// closed it ourselves, or the listener is gone.
+    /// Takes in the signals queued so far; true when the session closed or the listener is gone.
     fn poll_closed(&mut self) -> bool {
-        if self.abandoned {
-            return true;
-        }
         loop {
             match self.signals.try_recv() {
                 Ok(signal) => {
@@ -133,6 +133,22 @@ impl OutputSession {
                 Err(TryRecvError::Disconnected) => return true,
             }
         }
+    }
+
+    async fn send_paste_shortcut(&self, keys: PasteKeys) -> PasteInjection {
+        inject_balanced_paste(keys, async |keysym, state| {
+            self.remote
+                .notify_keyboard_keysym(
+                    &self.session,
+                    keysym,
+                    state,
+                    NotifyKeyboardKeysymOptions::default(),
+                )
+                .await
+                .inspect_err(|error| tracing::debug!(%error, ?state, "a paste key event failed"))
+                .is_ok()
+        })
+        .await
     }
 
     /// Asks for the clipboard and keyboard access, which prompts for consent
@@ -230,7 +246,6 @@ impl PortalOutput {
             }),
             clipboard_state,
             advertised_mime_types: None,
-            abandoned: false,
             accessibility: AccessibilityBus::default(),
         };
         output.start(&self.token_store).await?;
@@ -260,9 +275,7 @@ impl PortalOutput {
     /// Pastes `transcript` into the focused window and restores the clipboard
     /// it replaced when nothing else has taken the clipboard since.
     ///
-    /// Cancellation may abandon the paste only before the paste keystroke;
-    /// once the transcript is offered, every path ends in the conditional
-    /// restore before this returns.
+    /// Cancellation may abandon the paste only before the paste keystroke.
     pub async fn paste(
         &mut self,
         transcript: &str,
@@ -283,24 +296,34 @@ impl PortalOutput {
                 () = cancellation.cancelled() => return Err(PortalOutputError::Cancelled),
             };
             set_offer(output, ClipboardOffer::transcript(transcript)).await?;
-            let delivered = async {
-                // Cancellation may shorten only the wait before the keystroke.
-                let keys = tokio::select! {
-                    keys = async {
-                        serve_for(output, BEFORE_PASTE_DELAY).await?;
-                        Ok(output.accessibility.active_paste_keys().await)
-                    } => keys?,
-                    () = cancellation.cancelled() => return Err(PortalOutputError::Cancelled),
-                };
-                inject_balanced_paste(output, keys).await?;
-                // Once the keystroke is sent, the target always gets the whole
-                // restore delay; restoring earlier can make it paste the old value.
-                serve_for(output, PASTE_RESTORE_DELAY).await
-            }
-            .await;
-            // A failed delivery still puts the previous clipboard back.
+            let keys = tokio::select! {
+                keys = async {
+                    serve_for(output, PASTE_PROPAGATION_DELAY).await?;
+                    Ok(output.accessibility.active_paste_keys().await)
+                } => keys,
+                () = cancellation.cancelled() => Err(PortalOutputError::Cancelled),
+            };
+            let keystroke = match keys {
+                Ok(keys) => match output.send_paste_shortcut(keys).await {
+                    PasteInjection::Balanced(keystroke) => keystroke,
+                    PasteInjection::Unbalanced => {
+                        // Closing the session releases any virtual keys still held.
+                        self.close_output().await;
+                        return Err(PortalOutputError::Backend);
+                    }
+                },
+                Err(error) => KeystrokeOutcome::NotSent(error),
+            };
+            let served = if let Some(delay) = keystroke.restore_delay() {
+                serve_for(output, delay).await
+            } else {
+                Ok(())
+            };
             let restored = restore_if_current(output, snapshot).await;
-            delivered.map(|()| restored)
+            match keystroke {
+                KeystrokeOutcome::Sent => served.map(|()| restored),
+                KeystrokeOutcome::NotSent(error) | KeystrokeOutcome::Uncertain(error) => Err(error),
+            }
         }
         .await;
         match result {
@@ -540,65 +563,34 @@ async fn write_selection(mut pipe: pipe::Sender, bytes: &[u8]) -> bool {
     )
 }
 
-/// Closing the session is the only safe recovery after a partial key release;
-/// it prevents a virtual modifier remaining logically held. The portal sends no
-/// `Closed` for it, so the output is marked for `ensure_output` to replace.
-async fn abandon(output: &mut OutputSession) {
-    let _ = output.session.close().await;
-    output.abandoned = true;
-}
-
 async fn inject_balanced_paste(
-    output: &mut OutputSession,
     keys: PasteKeys,
-) -> Result<(), PortalOutputError> {
+    mut notify: impl AsyncFnMut(i32, KeyState) -> bool,
+) -> PasteInjection {
     let keysyms: &[i32] = match keys {
         PasteKeys::ControlV => &[XK_CONTROL_L, XK_V_LOWER],
         PasteKeys::ControlShiftV => &[XK_CONTROL_L, XK_SHIFT_L, XK_V_LOWER],
     };
+    let mut attempted = keysyms.len();
+    let mut keystroke = KeystrokeOutcome::Sent;
     for (index, keysym) in keysyms.iter().copied().enumerate() {
-        if output
-            .remote
-            .notify_keyboard_keysym(
-                &output.session,
-                keysym,
-                KeyState::Pressed,
-                NotifyKeyboardKeysymOptions::default(),
-            )
-            .await
-            .inspect_err(|error| tracing::debug!(%error, "a paste key could not be pressed"))
-            .is_err()
-        {
-            if !release_pressed(output, &keysyms[..index]).await {
-                abandon(output).await;
-            }
-            return Err(PortalOutputError::Backend);
+        if !notify(keysym, KeyState::Pressed).await {
+            // An error reply does not rule out delivery of the attempted press.
+            attempted = index + 1;
+            keystroke = if attempted == keysyms.len() {
+                KeystrokeOutcome::Uncertain(PortalOutputError::Backend)
+            } else {
+                KeystrokeOutcome::NotSent(PortalOutputError::Backend)
+            };
+            break;
         }
     }
-    if release_pressed(output, keysyms).await {
-        Ok(())
-    } else {
-        abandon(output).await;
-        Err(PortalOutputError::Backend)
+    for keysym in keysyms[..attempted].iter().rev().copied() {
+        if !notify(keysym, KeyState::Released).await {
+            return PasteInjection::Unbalanced;
+        }
     }
-}
-
-async fn release_pressed(output: &OutputSession, pressed: &[i32]) -> bool {
-    let mut released = true;
-    for keysym in pressed.iter().rev().copied() {
-        released &= output
-            .remote
-            .notify_keyboard_keysym(
-                &output.session,
-                keysym,
-                KeyState::Released,
-                NotifyKeyboardKeysymOptions::default(),
-            )
-            .await
-            .inspect_err(|error| tracing::debug!(%error, "a paste key could not be released"))
-            .is_ok();
-    }
-    released
+    PasteInjection::Balanced(keystroke)
 }
 
 #[allow(
@@ -638,6 +630,82 @@ mod tests {
     };
 
     use super::*;
+
+    async fn inject_with_key_failure(
+        failed_key: (i32, KeyState),
+    ) -> (PasteInjection, Vec<(i32, KeyState)>) {
+        let mut events = Vec::new();
+        let injection = inject_balanced_paste(PasteKeys::ControlShiftV, async |keysym, state| {
+            events.push((keysym, state));
+            (keysym, state) != failed_key
+        })
+        .await;
+        (injection, events)
+    }
+
+    #[tokio::test]
+    async fn a_modifier_press_failure_allows_immediate_restore_if_balanced() {
+        let (injection, events) = inject_with_key_failure((XK_SHIFT_L, KeyState::Pressed)).await;
+
+        assert_eq!(
+            events,
+            [
+                (XK_CONTROL_L, KeyState::Pressed),
+                (XK_SHIFT_L, KeyState::Pressed),
+                (XK_SHIFT_L, KeyState::Released),
+                (XK_CONTROL_L, KeyState::Released),
+            ]
+        );
+        let PasteInjection::Balanced(keystroke) = injection else {
+            panic!("attempted keys were released");
+        };
+        assert_eq!(
+            keystroke,
+            KeystrokeOutcome::NotSent(PortalOutputError::Backend)
+        );
+        assert_eq!(keystroke.restore_delay(), None);
+    }
+
+    #[tokio::test]
+    async fn a_failed_reply_to_the_final_press_gets_the_full_restore_delay_if_balanced() {
+        let (injection, events) = inject_with_key_failure((XK_V_LOWER, KeyState::Pressed)).await;
+
+        assert_eq!(
+            events,
+            [
+                (XK_CONTROL_L, KeyState::Pressed),
+                (XK_SHIFT_L, KeyState::Pressed),
+                (XK_V_LOWER, KeyState::Pressed),
+                (XK_V_LOWER, KeyState::Released),
+                (XK_SHIFT_L, KeyState::Released),
+                (XK_CONTROL_L, KeyState::Released),
+            ]
+        );
+        let PasteInjection::Balanced(keystroke) = injection else {
+            panic!("attempted keys were released");
+        };
+        assert_eq!(
+            keystroke,
+            KeystrokeOutcome::Uncertain(PortalOutputError::Backend)
+        );
+        assert_eq!(keystroke.restore_delay(), Some(Duration::from_millis(400)));
+    }
+
+    #[tokio::test]
+    async fn a_release_failure_requires_immediate_session_close() {
+        let (injection, events) = inject_with_key_failure((XK_V_LOWER, KeyState::Released)).await;
+
+        assert_eq!(
+            events,
+            [
+                (XK_CONTROL_L, KeyState::Pressed),
+                (XK_SHIFT_L, KeyState::Pressed),
+                (XK_V_LOWER, KeyState::Pressed),
+                (XK_V_LOWER, KeyState::Released),
+            ]
+        );
+        assert_eq!(injection, PasteInjection::Unbalanced);
+    }
 
     struct Counted(Arc<AtomicUsize>);
 

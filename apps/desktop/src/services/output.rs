@@ -387,9 +387,8 @@ impl WaylandOutputPortal {
                     cancellation,
                     reply,
                 } => {
-                    // The paste observes cancellation and always ends in
-                    // its compare-and-restore, so stopping the application
-                    // only cancels it; only a hung portal call is dropped.
+                    // Let the portal finish balancing keys and deciding whether
+                    // to restore the clipboard after cancellation.
                     let paste = tokio::time::timeout(
                         Self::PORTAL_TIMEOUT,
                         portal.paste(&text, &cancellation),

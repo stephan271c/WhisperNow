@@ -136,6 +136,8 @@ pub struct MicrophoneTestResponse {
     pub levels: Vec<f32>,
     /// The loudest sample magnitude heard, in `0.0..=1.0`.
     pub peak: f32,
+    /// Whether the microphone heard more than flat device noise, by the rule dictation uses.
+    pub heard_audio: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, PartialEq, Serialize)]

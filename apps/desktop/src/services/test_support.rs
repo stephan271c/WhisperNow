@@ -46,7 +46,7 @@ pub(crate) fn insert_entry(
 enum Start {
     Never,
     Samples(Vec<f32>),
-    Levels,
+    Levels(Vec<AudioLevelSummary>),
     Refuse(AudioInputError),
 }
 
@@ -71,8 +71,24 @@ impl FakeAudioInput {
         Self::with(Start::Samples(samples))
     }
 
+    /// Windows whose levels rise from silence to full scale.
     pub(crate) fn levels() -> Self {
-        Self::with(Start::Levels)
+        Self::with(Start::Levels(
+            (0_u8..100)
+                .map(|step| {
+                    let rms = f32::from(step) / 99.0;
+                    AudioLevelSummary {
+                        peak: rms,
+                        rms,
+                        sample_count: 800,
+                    }
+                })
+                .collect(),
+        ))
+    }
+
+    pub(crate) fn hearing(window: AudioLevelSummary) -> Self {
+        Self::with(Start::Levels(vec![window; 100]))
     }
 
     pub(crate) fn refusing(error: AudioInputError) -> Self {
@@ -110,13 +126,9 @@ impl AudioInput for FakeAudioInput {
             Start::Never => panic!("this test does not record audio"),
             Start::Refuse(error) => return Err(error.clone()),
             Start::Samples(samples) => sink.samples(AudioBlock::new(samples.clone())),
-            Start::Levels => {
-                for rms in (0_u8..100).map(|step| f32::from(step) / 99.0) {
-                    sink.observe(AudioLevelSummary {
-                        peak: rms,
-                        rms,
-                        sample_count: 800,
-                    });
+            Start::Levels(windows) => {
+                for window in windows {
+                    sink.observe(*window);
                 }
             }
         }

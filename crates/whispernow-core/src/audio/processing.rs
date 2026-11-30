@@ -22,12 +22,25 @@ pub struct AudioBlock {
 }
 
 impl AudioBlock {
-    /// Sanitizes non-finite values and clamps all samples to `[-1.0, 1.0]`.
+    /// Cleans every sample with the rule raw capture samples get before downmixing.
     #[must_use]
     pub fn new(samples: impl Into<Vec<f32>>) -> Self {
         Self {
-            samples: samples.into().into_iter().map(normalize_float).collect(),
+            samples: samples.into().into_iter().map(clean_sample).collect(),
         }
+    }
+
+    /// The caller guarantees the samples are finite and within `[-1.0, 1.0]`.
+    const fn from_clean(samples: Vec<f32>) -> Self {
+        Self { samples }
+    }
+
+    /// Clamps resampler output, which can overshoot `[-1.0, 1.0]` near full scale.
+    fn from_resampled(mut samples: Vec<f32>) -> Self {
+        for sample in &mut samples {
+            *sample = sample.clamp(-1.0, 1.0);
+        }
+        Self::from_clean(samples)
     }
 
     #[must_use]
@@ -51,7 +64,17 @@ impl AudioBlock {
     }
 }
 
-/// Downmixes interleaved samples with equal channel weights (`sum / channel_count`).
+/// A non-finite sample becomes silence; the rest are clamped to `[-1.0, 1.0]`.
+fn clean_sample(sample: f32) -> f32 {
+    if sample.is_finite() {
+        sample.clamp(-1.0, 1.0)
+    } else {
+        0.0
+    }
+}
+
+/// Cleans raw capture samples, then downmixes them with equal channel weights
+/// (`sum / channel_count`).
 pub(crate) fn convert_interleaved_to_mono(
     input: &[f32],
     channels: NonZeroUsize,
@@ -64,7 +87,12 @@ pub(crate) fn convert_interleaved_to_mono(
     Ok(input
         .chunks_exact(channels)
         .map(|frame| {
-            let sum = frame.iter().copied().map(f64::from).sum::<f64>();
+            let sum = frame
+                .iter()
+                .copied()
+                .map(clean_sample)
+                .map(f64::from)
+                .sum::<f64>();
             (sum / channels as f64) as f32
         })
         .collect())
@@ -120,9 +148,10 @@ impl Resampling {
         })))
     }
 
+    /// `input` is clean mono audio from [`convert_interleaved_to_mono`].
     pub fn push(&mut self, input: &[f32]) -> Result<AudioBlock, AudioProcessingError> {
         match self {
-            Resampling::Passthrough => Ok(AudioBlock::new(input.to_vec())),
+            Resampling::Passthrough => Ok(AudioBlock::from_clean(input.to_vec())),
             Resampling::Sinc(resampler) => resampler.push(input),
         }
     }
@@ -153,7 +182,7 @@ impl SincResampler {
             self.append_after_delay(&mut output, &produced);
         }
         self.total_output_frames = self.total_output_frames.saturating_add(output.len());
-        Ok(AudioBlock::new(output))
+        Ok(AudioBlock::from_resampled(output))
     }
 
     fn finish(&mut self) -> Result<AudioBlock, AudioProcessingError> {
@@ -176,7 +205,7 @@ impl SincResampler {
         let remaining = expected.saturating_sub(self.total_output_frames);
         output.truncate(remaining);
         self.total_output_frames = self.total_output_frames.saturating_add(output.len());
-        Ok(AudioBlock::new(output))
+        Ok(AudioBlock::from_resampled(output))
     }
 
     fn expected_output_frames(&self) -> usize {
@@ -230,14 +259,6 @@ pub enum AudioProcessingError {
     Resampling,
 }
 
-fn normalize_float(sample: f32) -> f32 {
-    if sample.is_nan() {
-        0.0
-    } else {
-        sample.clamp(-1.0, 1.0)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     #![allow(clippy::float_cmp)]
@@ -245,9 +266,14 @@ mod tests {
     use super::*;
 
     #[test]
-    fn audio_block_enforces_its_invariants() {
-        let block = AudioBlock::new(vec![f32::NAN, f32::NEG_INFINITY, -0.5, f32::INFINITY]);
-        assert_eq!(block.samples(), &[0.0, -1.0, -0.5, 1.0]);
+    fn non_finite_samples_become_silence_on_every_path() {
+        let raw = [f32::NAN, f32::NEG_INFINITY, -0.5, f32::INFINITY, 2.0];
+        let cleaned = [0.0, 0.0, -0.5, 0.0, 1.0];
+        assert_eq!(AudioBlock::new(raw.to_vec()).samples(), &cleaned);
+        assert_eq!(
+            convert_interleaved_to_mono(&raw, NonZeroUsize::MIN).expect("mono"),
+            cleaned
+        );
     }
 
     #[test]

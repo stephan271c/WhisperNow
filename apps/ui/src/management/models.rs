@@ -28,18 +28,17 @@ impl ManagementState {
         &mut self,
         result: whispernow_domain::ipc::MicrophoneTestResponse,
     ) {
-        const SILENT_PEAK: f32 = 0.01;
-        if result.peak < SILENT_PEAK {
-            self.notify(
-                Tone::Warning,
-                NoticeScope::Home,
-                "No sound reached the microphone. Check that it is connected and not muted.",
-            );
-        } else {
+        if result.heard_audio {
             self.notify(
                 Tone::Success,
                 NoticeScope::Home,
                 "Your microphone is working",
+            );
+        } else {
+            self.notify(
+                Tone::Warning,
+                NoticeScope::Home,
+                "No sound reached the microphone. Check that it is connected and not muted.",
             );
         }
         self.microphone_test = Some(result);

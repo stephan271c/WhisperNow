@@ -329,6 +329,7 @@ fn test_microphone_runs_once_and_shows_the_measured_level() {
         Ok(MicrophoneTestResponse {
             levels: vec![0.1, 0.3, 0.2],
             peak: 0.46,
+            heard_audio: true,
         }),
     );
     let html = page.html();
@@ -344,6 +345,26 @@ fn test_microphone_runs_once_and_shows_the_measured_level() {
 }
 
 #[test]
+fn the_microphone_test_warns_only_when_the_desktop_heard_nothing() {
+    for (heard_audio, expected) in [
+        (true, "Your microphone is working"),
+        (false, "No sound reached the microphone"),
+    ] {
+        let mut page = shell(snapshot(Phase::Idle), loaded());
+        page.click("test-microphone");
+        page.answer(
+            "test_microphone",
+            Ok(MicrophoneTestResponse {
+                levels: vec![0.001],
+                peak: 0.005,
+                heard_audio,
+            }),
+        );
+        assert!(page.html().contains(expected), "{heard_audio}");
+    }
+}
+
+#[test]
 fn the_level_meter_hides_after_a_moment_and_a_new_test_replaces_it() {
     let mut page = shell(snapshot(Phase::Idle), loaded());
     page.click("test-microphone");
@@ -352,6 +373,7 @@ fn the_level_meter_hides_after_a_moment_and_a_new_test_replaces_it() {
         Ok(MicrophoneTestResponse {
             levels: vec![0.1, 0.3, 0.2],
             peak: 0.46,
+            heard_audio: true,
         }),
     );
     assert!(tag(&page.html(), "microphone-level").is_some());
@@ -366,6 +388,7 @@ fn the_level_meter_hides_after_a_moment_and_a_new_test_replaces_it() {
         Ok(MicrophoneTestResponse {
             levels: vec![0.2, 0.4],
             peak: 0.51,
+            heard_audio: true,
         }),
     );
     assert!(tag(&page.html(), "microphone-level").is_some());
