@@ -5,7 +5,7 @@ use tauri::{
     menu::{Menu, MenuItem, PredefinedMenuItem},
     tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent},
 };
-use whispernow_domain::ipc::{AppState, ModelState, Phase};
+use whispernow_domain::ipc::{AppState, Phase, SpeechModelReadiness};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum TrayAction {
@@ -48,6 +48,7 @@ impl TrayAction {
 pub(crate) enum TrayState {
     Loading,
     Idle,
+    ModelUnavailable,
     Recording,
     RecordingError,
     Processing,
@@ -73,6 +74,10 @@ impl TrayState {
             Self::Idle => TrayPresentation {
                 status_text: "Status: Ready",
                 tooltip: "WhisperNow — Ready",
+            },
+            Self::ModelUnavailable => TrayPresentation {
+                status_text: "Status: Speech model not ready",
+                tooltip: "WhisperNow — Speech model not ready",
             },
             Self::Recording => TrayPresentation {
                 status_text: "Status: Recording",
@@ -107,11 +112,8 @@ impl TrayState {
 }
 
 pub(crate) fn tray_state(snapshot: &AppState) -> TrayState {
-    let failed = snapshot.error.is_some() || snapshot.model_state == ModelState::Failed;
-    let loading = matches!(
-        snapshot.model_state,
-        ModelState::Downloading | ModelState::Loading
-    );
+    let readiness = snapshot.speech_model_readiness();
+    let failed = snapshot.error.is_some() || readiness == SpeechModelReadiness::Failed;
     match snapshot.phase {
         Phase::Recording { .. } if failed => TrayState::RecordingError,
         _ if failed => TrayState::Error,
@@ -120,7 +122,12 @@ pub(crate) fn tray_state(snapshot: &AppState) -> TrayState {
         Phase::ClearingData => TrayState::ClearingData,
         Phase::Recording { .. } => TrayState::Recording,
         Phase::Processing { .. } => TrayState::Processing,
-        Phase::Idle | Phase::Error if loading => TrayState::Loading,
+        Phase::Idle | Phase::Error if readiness == SpeechModelReadiness::Loading => {
+            TrayState::Loading
+        }
+        Phase::Idle | Phase::Error if readiness == SpeechModelReadiness::Unavailable => {
+            TrayState::ModelUnavailable
+        }
         Phase::Idle | Phase::Error => TrayState::Idle,
     }
 }
@@ -481,10 +488,7 @@ mod taskbar_theme {
     }
 }
 
-/// Every state is the app's key with a different face, so status does not depend on color: an
-/// empty key while loading, updating or clearing data, the logo's bars when idle, a solid key
-/// while recording, dots while processing, a pause sign when paused and an exclamation mark on
-/// error.
+/// The key's face shows status when the system displays the tray icon in a single color.
 ///
 /// Drawn at 32 px on a 2 px grid so it stays sharp on 2x displays, with 4x4 supersampled edges.
 fn state_icon(state: TrayState, ink: Ink) -> Image<'static> {
@@ -536,7 +540,7 @@ fn covers(state: TrayState, x: f32, y: f32) -> bool {
         TrayState::Paused => {
             rim || pill(x, y, 12.0, FACE_Y, 4.0, 12.0) || pill(x, y, 20.0, FACE_Y, 4.0, 12.0)
         }
-        TrayState::Error => rim || exclamation,
+        TrayState::Error | TrayState::ModelUnavailable => rim || exclamation,
     }
 }
 
@@ -573,6 +577,7 @@ mod tests {
 
     use super::*;
     use crate::tests::{recording, snapshot};
+    use whispernow_domain::ipc::ModelState;
 
     #[test]
     fn every_tray_action_is_found_by_its_own_menu_id() {
@@ -614,9 +619,6 @@ mod tests {
             }
             assert_eq!(tray_desired(&snapshot, true).state, expected, "{phase:?}");
         }
-        let mut loading = snapshot(Phase::Idle);
-        loading.model_state = ModelState::Loading;
-        assert_eq!(tray_desired(&loading, true).state, TrayState::Loading);
         let updating = tray_desired(&snapshot(Phase::Updating), true);
         assert_eq!(updating.pause, PauseItem::Unavailable);
         assert_eq!(
@@ -631,6 +633,21 @@ mod tests {
             tray_desired(&snapshot(Phase::Paused), true).pause,
             PauseItem::Resume
         );
+    }
+
+    #[test]
+    fn an_idle_tray_reports_speech_model_readiness() {
+        let mut idle = snapshot(Phase::Idle);
+        for (model_state, text) in [
+            (ModelState::Unloaded, "Status: Speech model not ready"),
+            (ModelState::Downloading, "Status: Loading…"),
+            (ModelState::Loading, "Status: Loading…"),
+            (ModelState::Ready, "Status: Ready"),
+            (ModelState::Failed, "Status: Error — open WhisperNow"),
+        ] {
+            idle.model_state = model_state;
+            assert_eq!(tray_state(&idle).presentation().status_text, text);
+        }
     }
 
     #[test]

@@ -8,7 +8,7 @@ use std::{
 use whispernow_domain::{AppError, ErrorCategory};
 
 use whispernow_core::{CancellationToken, ResolvedModel};
-use whispernow_domain::ipc::ModelSummary;
+use whispernow_domain::ipc::{ModelSummary, SettingsView};
 use whispernow_domain::{DownloadPhase, ModelAvailability};
 use whispernow_domain::{ModelFamily, ModelId};
 use whispernow_platform::{
@@ -233,10 +233,19 @@ impl ModelLibrary {
 impl Backend {
     /// Loads the model and then saves it as the selected one. A model that cannot load leaves
     /// the saved selection as it was.
-    pub(crate) fn select_model(&self, model_id: ModelId) -> Result<(), AppError> {
+    pub(crate) fn select_model(&self, model_id: &ModelId) -> Result<SettingsView, AppError> {
         let _transition = self.models.transition();
+        self.load_speech_model(model_id)?;
+        self.settings.edit(|saved| {
+            saved.select_model(model_id);
+            Ok(SettingsView::new(saved))
+        })
+    }
+
+    /// The caller holds the model transition through saving and publishing the selection.
+    pub(super) fn load_speech_model(&self, model_id: &ModelId) -> Result<(), AppError> {
         self.state.lock().require_quiescent()?;
-        let resolved = installed(&self.models.store, &model_id)?;
+        let resolved = installed(&self.models.store, model_id)?;
         if !resolved.definition.family().is_speech() {
             return Err(AppError::new(
                 ErrorCategory::Model,
@@ -244,13 +253,7 @@ impl Backend {
                 "This model cleans up transcripts; choose a speech model",
             ));
         }
-        self.dictation.load_model(resolved)?;
-        self.settings.edit(|saved| {
-            saved.model_id.clone_from(&model_id);
-            Ok(())
-        })?;
-        self.state.apply(|state| state.selected_model_id = model_id);
-        Ok(())
+        self.dictation.load_model(resolved)
     }
 }
 

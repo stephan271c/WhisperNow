@@ -13,11 +13,13 @@ use dioxus::prelude::*;
 
 impl UiContext {
     pub(crate) fn change_setting(mut self, change: SettingChange) {
-        let shown = change.clone();
+        let key = SettingKey::from(&change);
         let begun = self
             .management
             .write()
-            .begin_settings_update(SettingKey::from(&change), |settings| shown.apply(settings));
+            .begin_settings_update(key, |settings| {
+                let _ = change.clone().apply(settings);
+            });
         if begun {
             self.save_setting("update_settings", change);
         }

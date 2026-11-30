@@ -4,7 +4,7 @@ mod row;
 
 use dioxus::core::Task;
 use dioxus::prelude::*;
-use whispernow_domain::{HistoryFilter, RecordingMode};
+use whispernow_domain::RecordingMode;
 
 pub(crate) use format::LocalClock;
 use format::{group_by_day, retention_summary};
@@ -52,7 +52,7 @@ pub(super) fn HistoryScreen() -> Element {
         _ => None,
     };
     let failed_only = shown.history_filter.failed_only;
-    let filtered = shown.history_filter != HistoryFilter::default();
+    let filtered = shown.history_filter.is_active();
     let groups = group_by_day(clock, entries);
     rsx! { div { class: "history-page",
         header { class: "history-header",
@@ -169,7 +169,6 @@ fn SearchBox(mut typed: Signal<String>, failed: bool) -> Element {
         label { class: "visually-hidden", r#for: SEARCH_ID, "Search transcripts" }
         TextInput { id: SEARCH_ID, r#type: "search", value: "{typed}",
             placeholder: "Search transcripts",
-            maxlength: "{HistoryFilter::MAX_QUERY_BYTES}",
             aria_describedby: failed.then_some(SEARCH_ERROR_ID),
             aria_invalid: failed.then_some("true"),
             oninput: move |event: FormEvent| {

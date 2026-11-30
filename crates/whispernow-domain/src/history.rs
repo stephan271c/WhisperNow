@@ -2,7 +2,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
 
-use crate::ModelId;
+use crate::{AppError, ErrorCategory, ModelId};
 
 /// Never reused, so an entry's audio file name is unique.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
@@ -197,12 +197,30 @@ pub struct HistoryFilter {
 }
 
 impl HistoryFilter {
-    pub const MAX_QUERY_BYTES: usize = 256;
+    const MAX_QUERY_BYTES: usize = 256;
 
     #[must_use]
     pub fn search_text(&self) -> Option<&str> {
         let query = self.query.trim();
         (!query.is_empty()).then_some(query)
+    }
+
+    /// Whether the filter hides any entry.
+    #[must_use]
+    pub fn is_active(&self) -> bool {
+        self.failed_only || self.search_text().is_some()
+    }
+
+    /// Refuses search text longer than 256 UTF-8 bytes.
+    pub fn check_query_length(&self) -> Result<(), AppError> {
+        if self.search_text().map_or(0, str::len) > Self::MAX_QUERY_BYTES {
+            return Err(AppError::new(
+                ErrorCategory::General,
+                "text_too_large",
+                "This search is too long. Shorten it and try again.",
+            ));
+        }
+        Ok(())
     }
 }
 
@@ -233,7 +251,44 @@ pub struct HistoryPage {
 
 #[cfg(test)]
 mod tests {
-    use super::HistoryLimit;
+    use super::{HistoryFilter, HistoryLimit};
+
+    fn search(query: &str) -> HistoryFilter {
+        HistoryFilter {
+            query: query.to_owned(),
+            failed_only: false,
+        }
+    }
+
+    #[test]
+    fn search_length_counts_the_utf8_bytes_of_the_trimmed_text() {
+        // 85 three-byte characters fit in 256 bytes; 86 do not.
+        assert!(search(&"字".repeat(85)).check_query_length().is_ok());
+        let refused = search(&"字".repeat(86))
+            .check_query_length()
+            .expect_err("too long");
+        assert_eq!(refused.code, "text_too_large");
+        assert!(search(&" ".repeat(1_000)).check_query_length().is_ok());
+        assert!(
+            search(&format!("  {}  ", "a".repeat(256)))
+                .check_query_length()
+                .is_ok()
+        );
+    }
+
+    #[test]
+    fn only_search_text_or_the_failed_filter_makes_a_filter_active() {
+        assert!(!HistoryFilter::default().is_active());
+        assert!(!search("   ").is_active());
+        assert!(search(" a ").is_active());
+        assert!(
+            HistoryFilter {
+                failed_only: true,
+                ..search("  ")
+            }
+            .is_active()
+        );
+    }
 
     #[test]
     fn history_limit_imports_to_the_smallest_choice_that_keeps_everything() {

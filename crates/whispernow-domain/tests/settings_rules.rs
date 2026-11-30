@@ -75,16 +75,17 @@ fn a_chosen_model_name_is_trimmed_and_refused_when_blank_or_multi_line() {
         model: model.to_owned(),
     };
     for refused in [" ", "a\nb", "a\rb"] {
-        let change = choose(refused);
         let mut edited = settings.clone();
-        change.clone().apply(&mut edited);
+        assert_eq!(
+            choose(refused).apply(&mut edited),
+            Err(SettingsError::ModelName)
+        );
         assert_eq!(edited, settings, "{refused:?} is not shown as chosen");
-        assert_eq!(change.check(&edited), Err(SettingsError::ModelName));
     }
 
-    let change = choose("  auto ");
-    change.clone().apply(&mut settings);
-    assert_eq!(change.check(&settings), Ok(()));
+    choose("  auto ")
+        .apply(&mut settings)
+        .expect("valid model name");
     let openrouter = settings.provider_settings(LlmProvider::OpenRouter);
     assert_eq!(openrouter.model.as_deref(), Some("auto"));
     assert_eq!(openrouter.saved_models, ["auto"]);
@@ -108,7 +109,10 @@ fn bad_saved_model_names_block_no_choice_or_removal() {
         },
     ] {
         let mut edited = saved.clone();
-        change.clone().apply(&mut edited);
+        change
+            .clone()
+            .apply(&mut edited)
+            .expect("edit model choices");
         assert_eq!(change.check(&edited), Ok(()), "{change:?}");
     }
 }
@@ -304,7 +308,7 @@ fn a_change_is_refused_only_for_a_rule_it_breaks() {
     };
     let save = |change: SettingChange| {
         let mut edited = saved.clone();
-        change.clone().apply(&mut edited);
+        change.clone().apply(&mut edited)?;
         change.check(&edited)
     };
     assert_eq!(
@@ -345,14 +349,17 @@ fn a_change_edits_only_its_own_setting() {
         provider: LlmProvider::Gemini,
         model: "gemini-test".to_owned(),
     }
-    .apply(&mut settings);
+    .apply(&mut settings)
+    .expect("choose provider model");
     SettingChange::RecordingShortcut {
         shortcut: shortcut(&[ShortcutModifier::Alt], "f8"),
         mode: RecordingMode::Toggle,
     }
-    .apply(&mut settings);
+    .apply(&mut settings)
+    .expect("choose recording shortcut");
     SettingChange::CleanupModel(ModelId::new("whispernow-cleanup-gone").expect("model id"))
-        .apply(&mut settings);
+        .apply(&mut settings)
+        .expect("choose cleanup model");
 
     let mut expected = Settings {
         recording_shortcut: shortcut(&[ShortcutModifier::Alt], "f8"),

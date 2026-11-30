@@ -265,6 +265,7 @@ fn home_status_explains_the_phase_or_the_problem_that_takes_priority() {
     shortcut_problem.hydrate(general);
 
     for (state, kind, title, detail) in [
+        (ui_state(Phase::Idle), HomeStatusKind::Ready, "Ready", None),
         (
             loading,
             HomeStatusKind::Waiting,

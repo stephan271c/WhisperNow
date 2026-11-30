@@ -7,7 +7,9 @@ use std::{
 };
 
 use tauri_plugin_global_shortcut::{GlobalShortcutExt as _, Shortcut as GlobalShortcut};
-use whispernow_domain::{RecordingMode, Settings, Shortcut, ShortcutModifier};
+use whispernow_domain::{
+    AppError, ErrorCategory, RecordingMode, Settings, Shortcut, ShortcutModifier,
+};
 
 use crate::services::RecordingTrigger;
 
@@ -498,6 +500,38 @@ pub(crate) enum ShortcutRegistrationError {
     PortalUnavailable,
     #[cfg_attr(all(not(test), not(target_os = "linux")), expect(dead_code))]
     SessionClosed,
+}
+
+impl ShortcutRegistrationError {
+    /// Only a conflict or an unsupported combination is fixed by choosing another one.
+    pub(crate) const fn summary(self) -> &'static str {
+        match self {
+            Self::ConflictOrUnsupported => {
+                "The recording shortcut is unavailable; choose another combination"
+            }
+            Self::PermissionDenied => {
+                "The compositor did not grant the recording shortcut; tray, settings, and manual recording remain available"
+            }
+            Self::PortalUnavailable | Self::SessionClosed => {
+                "The compositor shortcut portal is unavailable; tray, settings, and manual recording remain available"
+            }
+        }
+    }
+
+    const fn code(self) -> &'static str {
+        match self {
+            Self::ConflictOrUnsupported => "shortcut_registration_failed",
+            Self::PermissionDenied => "wayland_shortcut_permission_denied",
+            Self::PortalUnavailable => "wayland_shortcut_portal_unavailable",
+            Self::SessionClosed => "wayland_shortcut_session_closed",
+        }
+    }
+}
+
+impl From<ShortcutRegistrationError> for AppError {
+    fn from(error: ShortcutRegistrationError) -> Self {
+        Self::new(ErrorCategory::Settings, error.code(), error.summary())
+    }
 }
 
 #[derive(Clone, Debug, Default)]

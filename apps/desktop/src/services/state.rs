@@ -302,6 +302,17 @@ impl StateCell {
         self.apply(|_| {});
     }
 
+    /// Publishes only when the selection changed.
+    pub(crate) fn publish_selected_model(&self, model_id: &ModelId) {
+        let mut state = self.locked();
+        if state.selected_model_id != *model_id {
+            state.selected_model_id.clone_from(model_id);
+            self.events.publish(EventPayload::StateChanged {
+                state: state.snapshot(),
+            });
+        }
+    }
+
     /// Ends a failed dictation's `Error` phase once the user has dealt with it. Any other phase
     /// is left alone, so a dismissal that raced a new dictation does nothing.
     pub(crate) fn dismiss_error(&self) {

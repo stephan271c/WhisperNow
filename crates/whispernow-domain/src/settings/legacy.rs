@@ -6,7 +6,6 @@ use serde::{Deserialize, de::DeserializeOwned};
 use serde_json::Value;
 
 use super::{known_cleanup_model, known_speech_model};
-use crate::validation::model_name;
 use crate::{
     ApiKey, HistoryLimit, HistoryRetention, LlmProvider, ProviderEndpoint, ProviderSettings,
     RecordingMode, Settings, SetupProgress, Shortcut, ShortcutKey, ShortcutModifier,
@@ -179,7 +178,7 @@ fn import_providers(document: &Value, settings: &mut Settings) -> BTreeMap<LlmPr
             provider,
             provider_settings(
                 provider,
-                model,
+                model.as_deref(),
                 read(entry, "api_base"),
                 &read::<Vec<String>>(entry, "saved_models").unwrap_or_default(),
             ),
@@ -197,7 +196,7 @@ fn import_providers(document: &Value, settings: &mut Settings) -> BTreeMap<LlmPr
         let api_base = text(document, "llm_api_base");
         if model.is_some() || api_base.is_some() {
             let api_base = api_base.and_then(|api_base| ProviderEndpoint::parse(api_base).ok());
-            entry.insert(provider_settings(provider, model, api_base, &[]));
+            entry.insert(provider_settings(provider, model.as_deref(), api_base, &[]));
         }
         if let Some(key) = text(document, "llm_api_key").and_then(|key| ApiKey::new(key).ok()) {
             api_keys.insert(provider, key);
@@ -206,39 +205,27 @@ fn import_providers(document: &Value, settings: &mut Settings) -> BTreeMap<LlmPr
     api_keys
 }
 
-/// Saves the active model with the others, every name once and without its routing prefix.
-/// A name that is blank or spans lines is dropped.
 fn provider_settings(
     provider: LlmProvider,
-    model: Option<String>,
+    model: Option<&str>,
     api_base: Option<ProviderEndpoint>,
     saved: &[String],
 ) -> ProviderSettings {
-    let mut saved_models = Vec::new();
-    for name in saved
-        .iter()
-        .filter_map(|saved| provider_model(provider, saved))
-    {
-        if !saved_models.contains(&name) {
-            saved_models.push(name);
-        }
-    }
-    let model = model.and_then(|model| provider_model(provider, &model));
-    if let Some(model) = &model
-        && !saved_models.contains(model)
-    {
-        saved_models.insert(0, model.clone());
-    }
-    ProviderSettings {
-        model,
+    let mut settings = ProviderSettings {
+        model: model.map(|model| strip_litellm_prefix(provider, model).to_owned()),
         api_base,
-        saved_models,
-    }
+        saved_models: saved
+            .iter()
+            .map(|model| strip_litellm_prefix(provider, model).to_owned())
+            .collect(),
+    };
+    settings.normalize_models();
+    settings
 }
 
 /// Drops the `LiteLLM` routing prefix the Python release saved with a model name
 /// (`LLMProcessor.format_model_name`), so `openrouter/auto` imports as `auto`.
-fn provider_model(provider: LlmProvider, model: &str) -> Option<String> {
+fn strip_litellm_prefix(provider: LlmProvider, model: &str) -> &str {
     let model = model.trim();
     let prefix = match provider {
         LlmProvider::OpenAi => "openai/",
@@ -248,7 +235,7 @@ fn provider_model(provider: LlmProvider, model: &str) -> Option<String> {
         LlmProvider::OpenRouter => "openrouter/",
         LlmProvider::LocalCleanup | LlmProvider::Custom => "",
     };
-    model_name(model.strip_prefix(prefix).unwrap_or(model)).map(str::to_owned)
+    model.strip_prefix(prefix).unwrap_or(model)
 }
 
 fn read<T: DeserializeOwned>(document: &Value, name: &str) -> Option<T> {

@@ -2,7 +2,7 @@ use std::{collections::HashMap, rc::Rc};
 
 use dioxus::prelude::*;
 use whispernow_domain::SetupStep;
-use whispernow_domain::ipc::{ModelState, UpdatePhase};
+use whispernow_domain::ipc::{ModelState, SpeechModelReadiness, UpdatePhase};
 
 use crate::UiContext;
 use crate::notice::{Notice, NoticeScope, Tone};
@@ -261,11 +261,13 @@ fn SidebarFooter() -> Element {
     let navigator = context.navigator;
     let state = context.state;
     let model = use_memo(move || {
-        state
-            .read()
-            .snapshot
-            .as_ref()
-            .map(|snapshot| (snapshot.selected_model_id.clone(), snapshot.model_state))
+        state.read().snapshot.as_ref().map(|snapshot| {
+            (
+                snapshot.selected_model_id.clone(),
+                snapshot.model_state,
+                snapshot.speech_model_readiness(),
+            )
+        })
     })();
     let update = use_memo(move || {
         update_summary(
@@ -284,12 +286,14 @@ fn SidebarFooter() -> Element {
     let model_name = model
         .as_ref()
         .filter(|_| !unchosen)
-        .map(|(id, _)| management.model_display_name(id));
-    let model_state = model.map(|(_, state)| state);
-    let dot = match model_state {
-        Some(ModelState::Ready) => "status-dot",
-        Some(ModelState::Failed) => "status-dot error",
-        _ => "status-dot waiting",
+        .map(|(id, _, _)| management.model_display_name(id));
+    let model_state = model.as_ref().map(|(_, state, _)| *state);
+    let dot = match model.as_ref().map(|(_, _, readiness)| *readiness) {
+        Some(SpeechModelReadiness::Ready) => "status-dot",
+        Some(SpeechModelReadiness::Failed | SpeechModelReadiness::Unavailable) => {
+            "status-dot error"
+        }
+        Some(SpeechModelReadiness::Loading) | None => "status-dot waiting",
     };
     let state_label = if unchosen {
         ""

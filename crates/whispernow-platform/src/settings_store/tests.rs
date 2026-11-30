@@ -3,7 +3,8 @@ use std::{fs, sync::Arc};
 use serde_json::{Value, json};
 use tempfile::{TempDir, tempdir};
 use whispernow_domain::{
-    ApiKey, HistoryLimit, LlmProvider, Settings, SetupCheckpoint, SetupProgress, SetupStep,
+    ApiKey, CleanupTarget, HistoryLimit, LlmProvider, Settings, SetupCheckpoint, SetupProgress,
+    SetupStep,
 };
 
 use crate::{
@@ -66,6 +67,45 @@ fn settings_round_trip() {
         SettingsLoad::from(settings)
     );
     assert_eq!(fixture.saved()["settings_version"], 1);
+}
+
+#[test]
+fn a_current_file_loads_the_active_provider_model_as_a_picker_choice() {
+    let fixture = fixture();
+    fixture.write(
+        &json!({
+            "settings_version": 1,
+            "cleanup_enabled": true,
+            "llm_provider": "openrouter",
+            "llm_provider_settings": {
+                "openrouter": {
+                    "model": " openrouter/auto ",
+                    "saved_models": ["z/model", " ", "a/model", " z/model ", "a\nb"]
+                },
+                "openai": { "model": "a\rb", "saved_models": ["gpt-5"] }
+            }
+        })
+        .to_string(),
+    );
+
+    let loaded = fixture.persistence.load().expect("current file");
+    assert_eq!(loaded.notice, None);
+    let settings = loaded.settings;
+    let CleanupTarget::Remote(target) = settings.active_cleanup_target().expect("cleanup target")
+    else {
+        panic!("remote cleanup target");
+    };
+    assert_eq!(target.provider.provider(), LlmProvider::OpenRouter);
+    assert_eq!(target.model, "openrouter/auto");
+    assert_eq!(
+        settings
+            .provider_settings(LlmProvider::OpenRouter)
+            .saved_models,
+        ["openrouter/auto", "z/model", "a/model"]
+    );
+    let openai = settings.provider_settings(LlmProvider::OpenAi);
+    assert_eq!(openai.model, None);
+    assert_eq!(openai.saved_models, ["gpt-5"]);
 }
 
 #[test]

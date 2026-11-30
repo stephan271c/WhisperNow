@@ -418,6 +418,36 @@ fn home_says_where_cleanup_runs_once_its_model_is_loaded() {
 }
 
 #[test]
+fn the_sidebar_and_home_show_the_same_speech_model_tone() {
+    fn dot<'a>(html: &'a str, within: &str) -> &'a str {
+        let rest = &html[html.find(within).expect(within)..];
+        let class = &rest[rest.find("class=\"status-dot").expect("status dot") + 7..];
+        &class[..class.find('"').expect("class end")]
+    }
+    for (model_state, expected) in [
+        (ModelState::Unloaded, "status-dot error"),
+        (ModelState::Downloading, "status-dot waiting"),
+        (ModelState::Loading, "status-dot waiting"),
+        (ModelState::Ready, "status-dot"),
+        (ModelState::Failed, "status-dot error"),
+    ] {
+        let mut state = snapshot(Phase::Idle);
+        state.model_state = model_state;
+        let html = shell(state, loaded()).html();
+        assert_eq!(
+            dot(&html, "class=\"sidebar-footer\""),
+            expected,
+            "{model_state:?}"
+        );
+        assert_eq!(
+            dot(&html, "id=\"home-status\""),
+            expected,
+            "{model_state:?}"
+        );
+    }
+}
+
+#[test]
 fn a_problem_on_home_links_to_the_page_that_fixes_it() {
     let mut failed = snapshot(Phase::Idle);
     failed.model_state = ModelState::Failed;
@@ -1404,6 +1434,41 @@ fn local_cleanup(chosen: &str, other: &str) -> ManagementState {
 }
 
 #[test]
+fn a_model_chosen_during_an_unfinished_setup_becomes_setups_model() {
+    let registry = whispernow_domain::ModelRegistry::builtin();
+    let chosen = registry
+        .speech_models()
+        .find(|model| model.id != ModelId::default())
+        .expect("another speech model")
+        .id
+        .clone();
+    let checkpoint = SetupCheckpoint {
+        step: SetupStep::Shortcuts,
+        ..SetupCheckpoint::default()
+    };
+    let mut management = unfinished_setup(checkpoint.clone());
+    management.models = Some(vec![model(
+        chosen.as_str(),
+        "Chosen",
+        ModelAvailability::Downloaded,
+    )]);
+    let mut page = shell(snapshot(Phase::Idle), management);
+    open(&mut page, &["nav-settings", "nav-settings-models"]);
+    page.click(&format!("model-{}-use", super::models::model_slug(&chosen)));
+
+    let mut saved = shown(&page);
+    saved.select_model(&chosen);
+    page.answer("select_model", Ok(SettingsView::new(&saved)));
+    assert_eq!(
+        page.context().management.read().checkpoint(),
+        SetupCheckpoint {
+            model_id: chosen,
+            ..checkpoint
+        }
+    );
+}
+
+#[test]
 fn speech_model_controls_use_download_cancel_and_refresh_the_finished_download() {
     let mut page = shell(snapshot(Phase::Idle), configured());
     open(&mut page, &["nav-settings", "nav-settings-models"]);
@@ -1414,7 +1479,8 @@ fn speech_model_controls_use_download_cancel_and_refresh_the_finished_download()
         fake::requests::<ModelId>("select_model").as_slice(),
         std::slice::from_ref(&base)
     );
-    page.answer("select_model", Ok(()));
+    let view = SettingsView::new(&shown(&page));
+    page.answer("select_model", Ok(view));
     let mut active = snapshot(Phase::Idle);
     active.selected_model_id = base;
     page.publish(EventPayload::StateChanged {

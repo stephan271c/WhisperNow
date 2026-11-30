@@ -3,7 +3,7 @@ use whispernow_domain::ipc::{PermissionKind, PermissionStatus, PermissionsRespon
 
 use std::sync::Arc;
 
-use super::{Failure, Gateway, run_blocking, settings::shortcut_error};
+use super::{Failure, Gateway, run_blocking};
 use crate::shortcuts::ShortcutRegistrationError;
 
 impl Gateway {
@@ -34,7 +34,7 @@ impl Gateway {
                         | ShortcutRegistrationError::PortalUnavailable
                 )
             {
-                return Err(shortcut_error(error));
+                return Err(error.into());
             }
         } else {
             self.run_command("request_permission", Failure::Local, move |backend| {

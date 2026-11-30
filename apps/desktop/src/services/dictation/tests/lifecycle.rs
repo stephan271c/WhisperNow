@@ -12,7 +12,8 @@ use crate::{
         test_support::{insert_entry, install_artifacts, shut_down},
     },
     shortcuts::{
-        RecordingBinding, Shortcuts, memory_registrar::MemoryRegistrar, recording_binding,
+        RecordingBinding, ShortcutRegistrationError, Shortcuts, memory_registrar::MemoryRegistrar,
+        recording_binding,
     },
     tray::TrayController,
 };
@@ -434,7 +435,7 @@ fn the_persisted_shortcut_registration_publishes_its_failure_when_it_ends() {
         failed
             .warnings
             .iter()
-            .any(|warning| warning.starts_with("A configured recording shortcut is unavailable")),
+            .any(|warning| warning.starts_with("The recording shortcut is unavailable")),
         "{:?}",
         failed.warnings
     );
@@ -446,6 +447,43 @@ fn the_persisted_shortcut_registration_publishes_its_failure_when_it_ends() {
         .expect("the registration failure is published");
     assert_eq!(published.code, "shortcut_registration_failed");
     shut_down(&gateway.backend);
+}
+
+#[test]
+fn settings_and_the_published_error_explain_each_shortcut_failure_the_same_way() {
+    let runtime = runtime();
+    for error in [
+        ShortcutRegistrationError::ConflictOrUnsupported,
+        ShortcutRegistrationError::PermissionDenied,
+        ShortcutRegistrationError::PortalUnavailable,
+        ShortcutRegistrationError::SessionClosed,
+    ] {
+        let (backend, _root) = test_backend(Fixture::new());
+        let gateway = test_gateway(
+            backend,
+            test_shortcuts(Arc::new(MemoryRegistrar::default()), None),
+            Arc::new(Autostart::default()),
+        );
+        gateway.shortcut_capability_lost(error);
+        let published = gateway
+            .backend
+            .state
+            .snapshot()
+            .error
+            .expect("the failure is published")
+            .summary;
+        let warnings = runtime
+            .block_on(gateway.settings_view())
+            .expect("settings view")
+            .warnings;
+        assert_eq!(warnings, [published.as_str()], "{error:?}");
+        assert_eq!(
+            published.contains("choose another combination"),
+            error == ShortcutRegistrationError::ConflictOrUnsupported,
+            "{published}"
+        );
+        shut_down(&gateway.backend);
+    }
 }
 
 #[test]
@@ -465,7 +503,7 @@ fn settings_views_after_a_change_keep_the_standing_shortcut_warning() {
         .warnings;
     assert_eq!(
         standing,
-        ["A configured recording shortcut is unavailable; choose another combination"]
+        ["The recording shortcut is unavailable; choose another combination"]
     );
 
     runtime.block_on(async {
@@ -603,23 +641,51 @@ fn setup_refuses_active_downloads_and_cleanup_models_before_loading() {
 }
 
 #[test]
-fn setup_loads_and_selects_the_model_then_saves_its_choices() {
-    use whispernow_domain::{SetupCheckpoint, SetupStep};
+fn setup_saves_all_choices_and_publishes_the_loaded_model() {
+    use whispernow_domain::ipc::AudioDevice;
+    use whispernow_domain::{
+        AudioDeviceId, RecordingMode, SetupCheckpoint, SetupStep, Shortcut, ShortcutKey,
+    };
+    use whispernow_platform::SettingsStore;
 
-    let (backend, _root) = test_backend(Fixture::new());
+    let (mut backend, _root) = test_backend(Fixture::new());
+    let before = backend.settings.snapshot();
+    let registry = ModelRegistry::builtin();
+    let model = registry
+        .speech_models()
+        .find(|model| model.id != before.model_id)
+        .expect("another speech model");
+    install_artifacts(&backend.paths, model);
+    let input_device = AudioDeviceId::new("setup microphone").expect("device id");
+    backend.audio = Arc::new(FakeAudioInput::listing(Ok(vec![AudioDevice {
+        id: input_device.clone(),
+        display_name: "Setup microphone".to_owned(),
+    }])));
     let checkpoint = SetupCheckpoint {
         step: SetupStep::TryIt,
-        ..SetupCheckpoint::default()
+        model_id: model.id.clone(),
+        input_device: Some(input_device),
+        recording_shortcut: Shortcut {
+            key: ShortcutKey::F1,
+            ..Shortcut::default()
+        },
+        recording_mode: RecordingMode::Toggle,
     };
 
     let view = backend.complete_setup(&checkpoint).expect("complete setup");
 
     assert!(view.settings.setup.is_complete());
     assert_eq!(view.settings.model_id, checkpoint.model_id);
+    assert_eq!(view.settings.input_device, checkpoint.input_device);
     assert_eq!(
         view.settings.recording_shortcut,
         checkpoint.recording_shortcut
     );
+    assert_eq!(view.settings.recording_mode, checkpoint.recording_mode);
+    let persisted = SettingsStore::new(backend.paths.clone())
+        .load()
+        .expect("saved settings");
+    assert_eq!(persisted.settings, view.settings);
     let state = backend.state.lock();
     assert_eq!(state.selected_model_id, checkpoint.model_id);
     assert_eq!(state.model, LoadedModel::Ready(checkpoint.model_id.clone()));
@@ -644,6 +710,93 @@ fn setup_loads_and_selects_the_model_then_saves_its_choices() {
     backend
         .save_setup_checkpoint(checkpoint)
         .expect("restarted setup accepts checkpoints");
+}
+
+#[test]
+fn a_failed_setup_save_preserves_the_previous_checkpoint_and_selection() {
+    use whispernow_domain::{SetupCheckpoint, SetupStep};
+
+    let (backend, _root) = test_backend(Fixture::new());
+    let checkpoint = SetupCheckpoint {
+        step: SetupStep::TryIt,
+        ..SetupCheckpoint::default()
+    };
+    let registry = ModelRegistry::builtin();
+    let previous = registry
+        .speech_models()
+        .find(|model| model.id != checkpoint.model_id)
+        .expect("another speech model");
+    backend
+        .save_setup_checkpoint(SetupCheckpoint {
+            model_id: previous.id.clone(),
+            ..checkpoint.clone()
+        })
+        .expect("save the earlier checkpoint");
+    let before = backend.settings.snapshot();
+    let file = backend.paths.settings_file();
+    let backup = file.with_extension("backup");
+    fs::rename(&file, &backup).expect("keep the earlier settings");
+    fs::create_dir(&file).expect("block settings replacement");
+
+    let error = backend
+        .complete_setup(&checkpoint)
+        .expect_err("settings write refused");
+
+    assert_eq!(error.code, "settings_write");
+    assert_eq!(backend.settings.snapshot(), before);
+    assert_eq!(backend.state.snapshot().selected_model_id, previous.id);
+
+    fs::remove_dir(&file).expect("allow settings writes");
+    fs::rename(&backup, &file).expect("restore the earlier settings");
+    let view = backend.complete_setup(&checkpoint).expect("retry setup");
+    assert!(view.settings.setup.is_complete());
+    assert_eq!(view.settings.model_id, checkpoint.model_id);
+    assert_eq!(
+        backend.state.snapshot().selected_model_id,
+        checkpoint.model_id
+    );
+}
+
+#[test]
+fn a_model_chosen_during_a_restarted_setup_is_the_one_setup_tests_and_saves() {
+    use whispernow_domain::{SetupCheckpoint, SetupStep};
+
+    let (backend, _root) = test_backend(Fixture::new());
+    let finished = SetupCheckpoint {
+        step: SetupStep::TryIt,
+        ..SetupCheckpoint::default()
+    };
+    backend.complete_setup(&finished).expect("complete setup");
+    backend.settings.restart_setup().expect("restart setup");
+    let registry = ModelRegistry::builtin();
+    let chosen = registry
+        .speech_models()
+        .find(|model| model.id != finished.model_id)
+        .expect("another speech model");
+    install_artifacts(&backend.paths, chosen);
+
+    let view = backend.select_model(&chosen.id).expect("select model");
+
+    assert_eq!(backend.state.snapshot().selected_model_id, chosen.id);
+    assert_eq!(
+        backend.settings.setup_test_settings().dictation.model_id,
+        chosen.id
+    );
+    let checkpoint = view
+        .settings
+        .setup
+        .checkpoint()
+        .cloned()
+        .expect("unfinished");
+    let completed = backend
+        .complete_setup(&SetupCheckpoint {
+            step: SetupStep::TryIt,
+            ..checkpoint
+        })
+        .expect("finish setup");
+    assert_eq!(completed.settings.model_id, chosen.id);
+    assert_eq!(backend.state.snapshot().selected_model_id, chosen.id);
+    shut_down(&backend);
 }
 
 #[test]

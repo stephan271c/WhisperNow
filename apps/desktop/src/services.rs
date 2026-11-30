@@ -11,8 +11,8 @@ use whispernow_domain::ipc::{
     SaveSettingsResponse, SettingsView,
 };
 use whispernow_domain::{
-    AudioDeviceId, CleanupTarget, EntryId, HistoryFilter, HistoryPage, HistoryPageRequest,
-    SettingChange, Settings, SetupCheckpoint, SetupProgress, SetupStep,
+    AudioDeviceId, CleanupTarget, EntryId, HistoryPage, HistoryPageRequest, SettingChange,
+    Settings, SetupCheckpoint, SetupProgress, SetupStep,
 };
 use whispernow_platform::{AppPaths, LocalCleanupService, open_directory, open_privacy_settings};
 
@@ -234,10 +234,7 @@ impl Backend {
         checkpoint: SetupCheckpoint,
     ) -> Result<SettingsView, AppError> {
         let _transition = self.models.transition();
-        let model_id = checkpoint.model_id.clone();
-        let view = self.settings.save_setup_checkpoint(checkpoint)?;
-        self.state.apply(|state| state.selected_model_id = model_id);
-        Ok(view)
+        self.settings.save_setup_checkpoint(checkpoint)
     }
 
     /// Saves setup's choices and loads the chosen model. A model that cannot load leaves the
@@ -253,12 +250,12 @@ impl Backend {
                 "Review every setup step before finishing",
             ));
         }
-        let before = self.settings.snapshot();
-        if before.setup.is_complete() {
+        let _transition = self.models.transition();
+        let mut edited = self.settings.snapshot();
+        if edited.setup.is_complete() {
             return Err(setup_already_complete());
         }
         require_connected_device(self.audio.as_ref(), checkpoint.input_device.as_ref())?;
-        let mut edited = before;
         apply_checkpoint(&mut edited, checkpoint);
         SettingChange::RecordingShortcut {
             shortcut: checkpoint.recording_shortcut.clone(),
@@ -266,7 +263,7 @@ impl Backend {
         }
         .check(&edited)
         .map_err(|error| settings_error(&error))?;
-        self.select_model(checkpoint.model_id.clone())?;
+        self.load_speech_model(&checkpoint.model_id)?;
         self.settings.edit(|settings| {
             apply_checkpoint(settings, checkpoint);
             Ok(SettingsView::new(settings))
@@ -280,13 +277,7 @@ impl Backend {
         &self,
         request: &HistoryPageRequest,
     ) -> Result<HistoryPage, AppError> {
-        if request.filter.query.len() > HistoryFilter::MAX_QUERY_BYTES {
-            return Err(AppError::new(
-                ErrorCategory::General,
-                "text_too_large",
-                "This search is too long. Shorten it and try again.",
-            ));
-        }
+        request.filter.check_query_length()?;
         self.history
             .list(request)
             .inspect_err(|error| self.state.publish_error(error.clone()))
@@ -480,6 +471,7 @@ const fn moves_cleanup(change: &SettingChange) -> bool {
 }
 
 fn apply_checkpoint(settings: &mut Settings, checkpoint: &SetupCheckpoint) {
+    settings.model_id.clone_from(&checkpoint.model_id);
     settings.input_device.clone_from(&checkpoint.input_device);
     settings
         .recording_shortcut

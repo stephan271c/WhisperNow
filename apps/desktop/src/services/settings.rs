@@ -41,8 +41,9 @@ impl SavedSettings {
         lock(&self.current)
     }
 
-    /// Applies `change` to a copy of the saved settings. An edit that changed them is saved and
-    /// becomes the saved settings; a failed edit or save leaves them as they were.
+    /// Applies `change` to a copy of the saved settings. An edit that changed them is saved,
+    /// becomes the saved settings and publishes their selected model; a failed edit or save
+    /// leaves them as they were.
     pub(super) fn edit<R>(
         &self,
         change: impl FnOnce(&mut Settings) -> Result<R, AppError>,
@@ -53,6 +54,7 @@ impl SavedSettings {
         if edited != *saved {
             self.persistence.save(&edited)?;
             *saved = edited;
+            self.state.publish_selected_model(saved.selected_model_id());
         }
         Ok(result)
     }
@@ -141,12 +143,8 @@ impl SavedSettings {
     /// so the test never reaches a provider.
     pub(super) fn setup_test_settings(&self) -> RecordingSettings {
         let settings = self.snapshot();
-        let (model_id, input_device) = match &settings.setup {
-            SetupProgress::Complete => (settings.model_id.clone(), settings.input_device.clone()),
-            SetupProgress::Unfinished(checkpoint) => {
-                (checkpoint.model_id.clone(), checkpoint.input_device.clone())
-            }
-        };
+        let model_id = settings.selected_model_id().clone();
+        let input_device = settings.selected_input_device().cloned();
         recording(settings, model_id, input_device, None)
     }
 
@@ -174,9 +172,10 @@ impl SavedSettings {
             require_connected_device(audio, device.as_ref())?;
         }
         self.edit(|settings| {
-            change.clone().apply(settings);
             change
-                .check(settings)
+                .clone()
+                .apply(settings)
+                .and_then(|()| change.check(settings))
                 .map_err(|error| settings_error(&error))?;
             Ok(SettingsView::new(settings))
         })
@@ -312,7 +311,7 @@ mod tests {
 
     use whispernow_domain::ipc::{AudioDevice, SetApiKeyRequest};
     use whispernow_domain::{
-        ApiKey, AppError, AudioDeviceId, ErrorCategory, LlmProvider, SettingChange,
+        ApiKey, AppError, AudioDeviceId, ErrorCategory, LlmProvider, SettingChange, SettingsError,
         ThemePreference, VocabularyReplacement,
     };
     use whispernow_platform::SettingsStore;
@@ -586,6 +585,35 @@ mod tests {
         }
         let recording = fixture.settings.recording_settings();
         assert!(recording.dictation.cleanup.is_some());
+    }
+
+    #[test]
+    fn provider_model_edits_trim_choices_and_report_invalid_names() {
+        let fixture = fixture();
+        let audio = connected_microphone();
+        let choose = |model: &str| SettingChange::ChooseProviderModel {
+            provider: LlmProvider::OpenRouter,
+            model: model.to_owned(),
+        };
+        let saved = fixture
+            .settings
+            .update(&choose("  openai/gpt-5  "), &audio)
+            .expect("save provider model")
+            .settings;
+        let openrouter = saved.provider_settings(LlmProvider::OpenRouter);
+        assert_eq!(openrouter.model.as_deref(), Some("openai/gpt-5"));
+        assert_eq!(openrouter.saved_models, ["openai/gpt-5"]);
+
+        for model in [" ", "a\nb"] {
+            let error = fixture
+                .settings
+                .update(&choose(model), &audio)
+                .expect_err("invalid provider model");
+            assert_eq!(error.code, "invalid_settings");
+            assert_eq!(error.summary, SettingsError::ModelName.to_string());
+        }
+        assert_eq!(fixture.settings.snapshot(), saved);
+        assert_eq!(fixture.persistence.load().expect("reload").settings, saved);
     }
 
     #[test]

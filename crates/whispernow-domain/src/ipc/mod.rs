@@ -300,6 +300,14 @@ pub enum ModelState {
     Failed,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SpeechModelReadiness {
+    Unavailable,
+    Loading,
+    Ready,
+    Failed,
+}
+
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ActiveDownload {
@@ -334,6 +342,18 @@ pub struct AppState {
     pub setup_test: Option<SetupTestResult>,
     /// `None` until the local cleanup model loads, and again once it is freed.
     pub cleanup_device: Option<CleanupDevice>,
+}
+
+impl AppState {
+    #[must_use]
+    pub const fn speech_model_readiness(&self) -> SpeechModelReadiness {
+        match self.model_state {
+            ModelState::Unloaded => SpeechModelReadiness::Unavailable,
+            ModelState::Downloading | ModelState::Loading => SpeechModelReadiness::Loading,
+            ModelState::Ready => SpeechModelReadiness::Ready,
+            ModelState::Failed => SpeechModelReadiness::Failed,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]

@@ -9,6 +9,7 @@ use thiserror::Error;
 use crate::{
     AudioDeviceId, CLEANUP_MODEL_IDS, DEFAULT_CLEANUP_MODEL_ID, HistoryLimit, HistoryRetention,
     LlmProvider, ModelId, ModelRegistry, ProviderEndpoint, RecordingMode, Shortcut,
+    validation::model_name,
 };
 
 mod change;
@@ -147,6 +148,26 @@ static DEFAULT_PROVIDER_SETTINGS: ProviderSettings = ProviderSettings {
 };
 
 impl ProviderSettings {
+    fn normalize_models(&mut self) {
+        let mut saved_models = Vec::new();
+        for name in self.saved_models.iter().filter_map(|name| model_name(name)) {
+            if !saved_models.iter().any(|saved| saved == name) {
+                saved_models.push(name.to_owned());
+            }
+        }
+        self.model = self
+            .model
+            .as_deref()
+            .and_then(model_name)
+            .map(str::to_owned);
+        if let Some(model) = &self.model
+            && !saved_models.contains(model)
+        {
+            saved_models.insert(0, model.clone());
+        }
+        self.saved_models = saved_models;
+    }
+
     pub fn choose_model(&mut self, model: String) {
         if !self.saved_models.contains(&model) {
             self.saved_models.push(model.clone());
@@ -220,6 +241,7 @@ pub struct Settings {
     #[serde(deserialize_with = "cleanup_model")]
     pub cleanup_model: ModelId,
     pub llm_provider: LlmProvider,
+    #[serde(deserialize_with = "provider_settings")]
     pub llm_provider_settings: BTreeMap<LlmProvider, ProviderSettings>,
     /// Providers whose API key is saved in the OS credential store.
     pub api_keys: BTreeSet<LlmProvider>,
@@ -292,6 +314,16 @@ fn input_device<'de, D: Deserializer<'de>>(
     Ok(Option::<String>::deserialize(deserializer)?.and_then(AudioDeviceId::new))
 }
 
+fn provider_settings<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<LlmProvider, ProviderSettings>, D::Error> {
+    let mut settings = BTreeMap::<LlmProvider, ProviderSettings>::deserialize(deserializer)?;
+    for provider in settings.values_mut() {
+        provider.normalize_models();
+    }
+    Ok(settings)
+}
+
 impl Settings {
     #[must_use]
     pub fn provider_settings(&self, provider: LlmProvider) -> &ProviderSettings {
@@ -311,5 +343,24 @@ impl Settings {
         self.setup
             .checkpoint()
             .map_or(&self.model_id, |checkpoint| &checkpoint.model_id)
+    }
+
+    /// Setup's microphone while setup is unfinished; otherwise the saved one.
+    #[must_use]
+    pub fn selected_input_device(&self) -> Option<&AudioDeviceId> {
+        self.setup
+            .checkpoint()
+            .map_or(self.input_device.as_ref(), |checkpoint| {
+                checkpoint.input_device.as_ref()
+            })
+    }
+
+    /// Saves `model_id`, and makes it setup's model too while setup is unfinished, so the setup
+    /// test and finishing setup use it.
+    pub fn select_model(&mut self, model_id: &ModelId) {
+        self.model_id.clone_from(model_id);
+        if let SetupProgress::Unfinished(checkpoint) = &mut self.setup {
+            checkpoint.model_id.clone_from(model_id);
+        }
     }
 }

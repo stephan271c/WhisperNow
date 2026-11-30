@@ -32,12 +32,16 @@ impl UiContext {
         );
     }
 
-    /// Makes `model_id` the model in use, or loads it again after it failed to load.
+    /// Makes `model_id` the model in use, or loads it again after it failed to load. During an
+    /// unfinished setup it becomes setup's model too, so setup shows the returned checkpoint.
     pub(crate) fn switch_model(self, model_id: ModelId) {
-        self.run_reporting(
+        self.run(
             UiOperation::ModelSwitch,
             client::invoke("select_model", model_id),
-            NoticeScope::Models,
+            |mut actions, answer| match answer {
+                Ok(view) => actions.management.write().install_setup(view),
+                Err(error) => actions.report(NoticeScope::Models, &error),
+            },
         );
     }
 

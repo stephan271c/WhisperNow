@@ -79,9 +79,7 @@ fn select_another_speech_model(backend: &Backend) -> ModelId {
         .find(|model| model.id != ModelId::default())
         .expect("another speech model");
     install_artifacts(&backend.paths, model);
-    backend
-        .select_model(model.id.clone())
-        .expect("select model");
+    backend.select_model(&model.id).expect("select model");
     model.id.clone()
 }
 

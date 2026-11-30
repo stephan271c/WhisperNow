@@ -1,4 +1,4 @@
-use whispernow_domain::ipc::{MainWindowSection, ModelState, PermissionKind, Phase};
+use whispernow_domain::ipc::{MainWindowSection, PermissionKind, Phase, SpeechModelReadiness};
 use whispernow_domain::{AppError, TEXT_OUTPUT_PERMISSION_DENIED};
 
 use crate::client::{Platform, host_platform};
@@ -83,37 +83,40 @@ impl HomeStatus {
             );
         };
         let model_fix = category_fix(whispernow_domain::ErrorCategory::Model);
-        if snapshot.model_state == ModelState::Failed {
-            let detail = if snapshot.failed_download.as_ref() == Some(&snapshot.selected_model_id) {
-                "The speech model could not be downloaded."
-            } else {
-                "The speech model could not be loaded."
-            };
-            return problem("Dictation is unavailable", detail, model_fix);
-        }
-        match snapshot.phase {
-            Phase::Paused => status(
+        match (&snapshot.phase, snapshot.speech_model_readiness()) {
+            (_, SpeechModelReadiness::Failed) => {
+                let detail =
+                    if snapshot.failed_download.as_ref() == Some(&snapshot.selected_model_id) {
+                        "The speech model could not be downloaded."
+                    } else {
+                        "The speech model could not be loaded."
+                    };
+                problem("Dictation is unavailable", detail, model_fix)
+            }
+            (Phase::Paused, _) => status(
                 HomeStatusKind::Paused,
                 "Paused",
                 Some("Resume WhisperNow from the system tray to record again."),
                 None,
             ),
-            Phase::Updating => status(
+            (Phase::Updating, _) => status(
                 HomeStatusKind::Waiting,
                 "Installing an update",
                 Some("WhisperNow will be ready after the update finishes."),
                 None,
             ),
-            Phase::ClearingData => status(
+            (Phase::ClearingData, _) => status(
                 HomeStatusKind::Waiting,
                 "Clearing application data",
                 None,
                 None,
             ),
-            Phase::Recording { .. } => status(HomeStatusKind::Recording, "Recording", None, None),
-            Phase::Processing { cleaning_up } => status(
+            (Phase::Recording { .. }, _) => {
+                status(HomeStatusKind::Recording, "Recording", None, None)
+            }
+            (Phase::Processing { cleaning_up }, _) => status(
                 HomeStatusKind::Working,
-                if cleaning_up {
+                if *cleaning_up {
                     "Cleaning up transcript"
                 } else {
                     "Transcribing recording"
@@ -121,19 +124,17 @@ impl HomeStatus {
                 None,
                 None,
             ),
-            _ if matches!(
-                snapshot.model_state,
-                ModelState::Downloading | ModelState::Loading
-            ) =>
-            {
+            (Phase::Idle | Phase::Error, SpeechModelReadiness::Loading) => {
                 status(HomeStatusKind::Waiting, "Loading speech model", None, None)
             }
-            Phase::Idle | Phase::Error if snapshot.model_state == ModelState::Unloaded => problem(
+            (Phase::Idle | Phase::Error, SpeechModelReadiness::Unavailable) => problem(
                 "Speech model not ready",
                 "Download or choose a speech model to start dictating.",
                 model_fix,
             ),
-            Phase::Idle | Phase::Error => status(HomeStatusKind::Ready, "Ready", None, None),
+            (Phase::Idle | Phase::Error, SpeechModelReadiness::Ready) => {
+                status(HomeStatusKind::Ready, "Ready", None, None)
+            }
         }
     }
 }

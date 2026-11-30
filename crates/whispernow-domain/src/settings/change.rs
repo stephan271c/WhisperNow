@@ -43,7 +43,7 @@ pub enum SettingChange {
 }
 
 impl SettingChange {
-    pub fn apply(self, settings: &mut Settings) {
+    pub fn apply(self, settings: &mut Settings) -> Result<(), SettingsError> {
         match self {
             Self::InputDevice(device) => settings.input_device = device,
             Self::RecordingShortcut { shortcut, mode } => {
@@ -58,11 +58,10 @@ impl SettingChange {
             Self::KeepAudio(keep_audio) => settings.keep_audio = keep_audio,
             Self::ActiveProvider(provider) => settings.llm_provider = provider,
             Self::ChooseProviderModel { provider, model } => {
-                if let Some(model) = model_name(&model) {
-                    settings
-                        .provider_settings_mut(provider)
-                        .choose_model(model.to_owned());
-                }
+                let name = model_name(&model).ok_or(SettingsError::ModelName)?;
+                settings
+                    .provider_settings_mut(provider)
+                    .choose_model(name.to_owned());
             }
             Self::RemoveProviderModel { provider, model } => {
                 settings
@@ -79,17 +78,11 @@ impl SettingChange {
             }
             Self::Vocabulary(rules) => settings.vocabulary_replacements = rules,
         }
+        Ok(())
     }
 
-    /// The first rule this change breaks: a chosen model name as sent, and otherwise what
-    /// `edited`, the settings it made, breaks in what the change edits. A rule broken
-    /// elsewhere, such as by a hand edit, does not refuse it.
+    /// Checks the affected settings after the edit, allowing unrelated problems from hand edits.
     pub fn check(&self, edited: &Settings) -> Result<(), SettingsError> {
-        if let Self::ChooseProviderModel { model, .. } = self
-            && model_name(model).is_none()
-        {
-            return Err(SettingsError::ModelName);
-        }
         edited
             .problems()
             .into_iter()

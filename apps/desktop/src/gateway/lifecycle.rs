@@ -1,6 +1,8 @@
 use std::sync::Arc;
 
-use super::{Failure, Gateway, settings::shortcut_error};
+use whispernow_domain::AppError;
+
+use super::{Failure, Gateway};
 use crate::{
     services::{Phase, RecordingTrigger},
     shortcuts::{ShortcutAction, ShortcutRegistrationError},
@@ -10,7 +12,7 @@ impl Gateway {
     /// The shortcut backend stopped delivering events. A recording a shortcut started is
     /// cancelled, since its release can no longer arrive; history records it.
     pub(crate) fn shortcut_capability_lost(&self, error: ShortcutRegistrationError) {
-        self.publish_error(&shortcut_error(error));
+        self.publish_error(&AppError::from(error));
         self.shortcuts.capability_lost(error);
         let shortcut_recording = matches!(
             self.backend.state.lock().phase,
@@ -78,7 +80,7 @@ impl Gateway {
         self.shortcuts.register_persisted();
         if let Some(error) = self.shortcuts.failure() {
             tracing::warn!("configured push-to-talk shortcut is unavailable");
-            self.publish_error(&shortcut_error(error));
+            self.publish_error(&AppError::from(error));
         }
     }
 
@@ -86,7 +88,7 @@ impl Gateway {
     pub(super) fn sync_shortcuts(&self) {
         if let Err(error) = self.shortcuts.sync_lifecycle() {
             tracing::warn!(?error, "recording shortcuts could not follow the lifecycle");
-            self.publish_error(&shortcut_error(error));
+            self.publish_error(&AppError::from(error));
         }
     }
 

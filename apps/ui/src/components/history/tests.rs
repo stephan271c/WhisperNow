@@ -595,9 +595,19 @@ fn storage_unavailability_replaces_the_list_with_a_reload() {
 }
 
 #[test]
+fn a_search_of_only_spaces_shows_the_empty_history_text() {
+    let mut management = management(Vec::new());
+    assert!(management.apply_history_search("   "));
+    management.finish_history_refresh(HistoryPage::default());
+    let html = history_page(management).html();
+    assert!(html.contains("No transcripts yet"), "{html}");
+    assert!(!html.contains("No matching transcripts"));
+}
+
+#[test]
 fn a_search_that_cannot_run_explains_itself_in_place_of_stale_rows() {
     let mut management = one_entry();
-    assert!(management.apply_history_search(&"x".repeat(300)));
+    assert!(management.apply_history_search(&"字".repeat(100)));
     management.fail_history_refresh(&whispernow_domain::AppError {
         category: whispernow_domain::ErrorCategory::General,
         code: "text_too_large".to_owned(),
@@ -616,8 +626,8 @@ fn a_search_that_cannot_run_explains_itself_in_place_of_stale_rows() {
     assert!(search.contains("aria-invalid=\"true\""));
     assert!(search.contains("aria-describedby=\"history-search-error\""));
     assert!(
-        search.contains(&format!("maxlength=\"{}\"", HistoryFilter::MAX_QUERY_BYTES)),
-        "the field stops at the length a search accepts"
+        !search.contains("maxlength"),
+        "the desktop counts the limit in bytes, so the field leaves it to the desktop"
     );
 
     management.finish_history_refresh(HistoryPage {

@@ -1,11 +1,11 @@
 use std::sync::Arc;
-use whispernow_domain::{AppError, ErrorCategory};
+use whispernow_domain::AppError;
 
 use whispernow_domain::ipc::{
     ClearDataResult, SaveSettingsResponse, SetApiKeyRequest, SettingsView,
 };
 use whispernow_domain::{
-    LlmProvider, RecordingMode, SettingChange, Settings, SetupCheckpoint, Shortcut,
+    LlmProvider, ModelId, RecordingMode, SettingChange, Settings, SetupCheckpoint, Shortcut,
 };
 
 use super::{Failure, Gateway, run_blocking};
@@ -39,21 +39,11 @@ impl Gateway {
             && !self.shortcuts.registration_active()
             && !self.shortcuts.registration_pending()
         {
-            let summary = match self.shortcuts.failure() {
-                Some(ShortcutRegistrationError::PermissionDenied) => {
-                    "The compositor did not grant one of the configured recording shortcuts"
-                }
-                Some(
-                    ShortcutRegistrationError::PortalUnavailable
-                    | ShortcutRegistrationError::SessionClosed,
-                ) => {
-                    "The compositor shortcut portal is unavailable; tray, settings, and manual recording remain available"
-                }
-                Some(ShortcutRegistrationError::ConflictOrUnsupported) | None => {
-                    "A configured recording shortcut is unavailable; choose another combination"
-                }
-            };
-            view.warnings.push(summary.to_owned());
+            let failure = self
+                .shortcuts
+                .failure()
+                .unwrap_or(ShortcutRegistrationError::ConflictOrUnsupported);
+            view.warnings.push(failure.summary().to_owned());
         }
         if view.settings.cancel_shortcut.is_some()
             && self.shortcuts.cancel_registration_failure().is_some()
@@ -100,6 +90,13 @@ impl Gateway {
             Failure::Published,
             move |backend| backend.save_setup_checkpoint(request),
         )
+        .await
+    }
+
+    pub(crate) async fn select_model(&self, model_id: ModelId) -> Result<SettingsView, AppError> {
+        self.run_view_command("select_model", Failure::Local, move |backend| {
+            backend.select_model(&model_id)
+        })
         .await
     }
 
@@ -230,11 +227,12 @@ impl Gateway {
         })
         .await?;
         if let Err(error) = capture_result {
+            let error = AppError::from(error);
             // Shortcuts that cannot come back after a capture stay off.
             if !capturing {
-                self.publish_error(&shortcut_error(error));
+                self.publish_error(&error);
             }
-            return Err(shortcut_error(error));
+            return Err(error);
         }
         Ok(())
     }
@@ -328,18 +326,4 @@ impl ShortcutSwap {
                 .to_owned()
         })
     }
-}
-
-pub(crate) fn shortcut_error(error: ShortcutRegistrationError) -> AppError {
-    let code = match error {
-        ShortcutRegistrationError::ConflictOrUnsupported => "shortcut_registration_failed",
-        ShortcutRegistrationError::PermissionDenied => "wayland_shortcut_permission_denied",
-        ShortcutRegistrationError::PortalUnavailable => "wayland_shortcut_portal_unavailable",
-        ShortcutRegistrationError::SessionClosed => "wayland_shortcut_session_closed",
-    };
-    AppError::new(
-        ErrorCategory::Settings,
-        code,
-        "The recording shortcut could not be activated; choose a different combination",
-    )
 }

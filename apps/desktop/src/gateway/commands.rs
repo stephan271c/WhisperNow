@@ -259,12 +259,8 @@ pub(crate) async fn cancel_download(
 pub(crate) async fn select_model(
     request: ModelId,
     state: tauri::State<'_, Gateway>,
-) -> Result<(), AppError> {
-    state
-        .run_command("select_model", Failure::Local, move |backend| {
-            backend.select_model(request)
-        })
-        .await
+) -> Result<SettingsView, AppError> {
+    state.select_model(request).await
 }
 
 #[tauri::command]
