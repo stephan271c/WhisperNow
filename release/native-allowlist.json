@@ -94,10 +94,10 @@
     },
     "llama.cpp": {
       "name": "llama.cpp (with ggml)",
-      "version": "b12048",
+      "version": "b12893",
       "license": "MIT",
       "license_files": ["llama.cpp-MIT.txt"],
-      "source": "https://github.com/ggml-org/llama.cpp/tree/b12048"
+      "source": "https://github.com/ggml-org/llama.cpp/tree/b12893"
     },
     "cleanup-model-lfm2.5-1.2b": {
       "name": "WhisperNow cleanup model LFM2.5 1.2B (a fine-tune of Liquid AI's LFM2.5-1.2B-Base; downloaded on demand, not bundled)",
@@ -136,7 +136,7 @@
     },
     "llvm-openmp": {
       "name": "LLVM OpenMP runtime (libomp.dll, Windows only)",
-      "version": "as shipped in llama.cpp b12048",
+      "version": "as shipped in llama.cpp b12893",
       "license": "Apache-2.0 WITH LLVM-exception",
       "license_files": ["llvm-openmp-Apache-2.0-WITH-LLVM-exception.txt"],
       "source": "https://github.com/llvm/llvm-project/tree/main/openmp"
@@ -237,88 +237,88 @@
       },
       "archives": {
         "linux-x86_64": {
-          "name": "llama-b12048-bin-ubuntu-vulkan-x64.tar.gz",
-          "bytes": 35674216,
-          "sha256": "8721ea34933a8ee7b293a31e7d2a628accc13c613bb045a0f3c97974059420c2",
-          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12048/llama-b12048-bin-ubuntu-vulkan-x64.tar.gz"
+          "name": "llama-b12893-bin-ubuntu-vulkan-x64.tar.gz",
+          "bytes": 38169826,
+          "sha256": "710bc36ffa46c861f5589535a2a986e70c4f36d4a884b0bd0112f90c2a6fda2c",
+          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12893/llama-b12893-bin-ubuntu-vulkan-x64.tar.gz"
         },
         "macos-aarch64": {
-          "name": "llama-b12048-bin-macos-arm64.tar.gz",
-          "bytes": 16518957,
-          "sha256": "f33ec9aba55f532a00bd8ce8f5bbcaf39258ba033e3997fdda71df945ef8c75a",
-          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12048/llama-b12048-bin-macos-arm64.tar.gz"
+          "name": "llama-b12893-bin-macos-arm64.tar.gz",
+          "bytes": 16978962,
+          "sha256": "9b593d8aa6aaa361ba68f279cbfa6c95ccff26e826152f26ff320af754693507",
+          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12893/llama-b12893-bin-macos-arm64.tar.gz"
         },
         "macos-x86_64": {
-          "name": "llama-b12048-bin-macos-x64.tar.gz",
-          "bytes": 12264586,
-          "sha256": "0f69eb85413aa8f9c179bc097b18882e0673f50a960fb3e61d5c6e758fbc2b6a",
-          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12048/llama-b12048-bin-macos-x64.tar.gz"
+          "name": "llama-b12893-bin-macos-x64.tar.gz",
+          "bytes": 12708941,
+          "sha256": "833f3e66f2b25adf3e512965f6603bee314fb89eb3a67ebf1d25fb363ba387c7",
+          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12893/llama-b12893-bin-macos-x64.tar.gz"
         },
         "windows-x86_64": {
-          "name": "llama-b12048-bin-win-vulkan-x64.zip",
-          "bytes": 37527166,
-          "sha256": "3afe11ca8ce9ccd3cb138b5d168599693af245fc4d52ed15d75b0b2ab8c3583a",
-          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12048/llama-b12048-bin-win-vulkan-x64.zip"
+          "name": "llama-b12893-bin-win-vulkan-x64.zip",
+          "bytes": 40125727,
+          "sha256": "a4be553a2ab31998e68f79f6b8421b17d8823ffbea785beeef45ab73b868dc7e",
+          "source": "https://github.com/ggml-org/llama.cpp/releases/download/b12893/llama-b12893-bin-win-vulkan-x64.zip"
         }
       },
       "libraries": {
         "linux-x86_64": [
-          {"name": "libggml-base.so.0", "member": "llama-b12048/libggml-base.so.0.28.0", "bytes": 929000, "sha256": "06369c20ed926385f27035413c769e9b5c50e6805399af5b825d4efaa28f0c92"},
-          {"name": "libggml-cpu-alderlake.so", "member": "llama-b12048/libggml-cpu-alderlake.so", "bytes": 1438128, "sha256": "ccab67ca95af59f7a5f72b7f83b90451957eb62ae4028b4bd2f5f78dd37c4740"},
-          {"name": "libggml-cpu-cannonlake.so", "member": "llama-b12048/libggml-cpu-cannonlake.so", "bytes": 1583408, "sha256": "762dd25dfbc288faf091e81cc97461e394de76875a63c6822acfa6244e499cca"},
-          {"name": "libggml-cpu-cascadelake.so", "member": "llama-b12048/libggml-cpu-cascadelake.so", "bytes": 1599496, "sha256": "2f98b02e9706475689a629d4e41813a2c1bf08b17f9655ab5a007e062a3c2d82"},
-          {"name": "libggml-cpu-cooperlake.so", "member": "llama-b12048/libggml-cpu-cooperlake.so", "bytes": 1599568, "sha256": "57a02f46141a7e42ddc8e5217f26be6c0579bb65661fd895110116c7e060b27b"},
-          {"name": "libggml-cpu-haswell.so", "member": "llama-b12048/libggml-cpu-haswell.so", "bytes": 1438128, "sha256": "37c755982f13955f7b95c5521f1d1a3fa34f2f27568ba60b97351484007550a5"},
-          {"name": "libggml-cpu-icelake.so", "member": "llama-b12048/libggml-cpu-icelake.so", "bytes": 1599496, "sha256": "15e9facf9c5731c3d744355bff4227a13bc88e9cd2d2ae44cf002afdc406e13d"},
-          {"name": "libggml-cpu-ivybridge.so", "member": "llama-b12048/libggml-cpu-ivybridge.so", "bytes": 1373752, "sha256": "55687beb2005976403bb54f74f458bdc75ebc861a04a282b759f1a55b239ee78"},
-          {"name": "libggml-cpu-piledriver.so", "member": "llama-b12048/libggml-cpu-piledriver.so", "bytes": 1369656, "sha256": "0bd26ddd7e20d727641200aafd6d7cef507812ed9593c3028840fd17da573f80"},
-          {"name": "libggml-cpu-sandybridge.so", "member": "llama-b12048/libggml-cpu-sandybridge.so", "bytes": 1372800, "sha256": "3bd522c900b58aa9700d35654a4d8111d8a083cca7eb6ad31115bdbb59a5f48d"},
-          {"name": "libggml-cpu-sapphirerapids.so", "member": "llama-b12048/libggml-cpu-sapphirerapids.so", "bytes": 1865872, "sha256": "7922988ba01aa5e18f7a4e95574c494646cdeb4ac444c0f6f74ca36dc95e9905"},
-          {"name": "libggml-cpu-skylakex.so", "member": "llama-b12048/libggml-cpu-skylakex.so", "bytes": 1583408, "sha256": "4f9a435bf223acc379617fb1619d25195ea3222efde4802b841970a535b0ddb8"},
-          {"name": "libggml-cpu-sse42.so", "member": "llama-b12048/libggml-cpu-sse42.so", "bytes": 980440, "sha256": "2aaa8782f772b3d3374eedef14dc02049e8f6cec0dbb72cddfa3802fa6038c2b"},
-          {"name": "libggml-cpu-x64.so", "member": "llama-b12048/libggml-cpu-x64.so", "bytes": 976464, "sha256": "601c9bfe22723f56f9fb14aaef210ffe27caced7d8359db0dc879f5c1a31a0a8"},
-          {"name": "libggml-cpu-zen4.so", "member": "llama-b12048/libggml-cpu-zen4.so", "bytes": 1599568, "sha256": "8a34f2f5ab19db4556a785bcd5e6ef64a6f186a48b3f20138c25683b57986b31"},
-          {"name": "libggml-vulkan.so", "member": "llama-b12048/libggml-vulkan.so", "bytes": 41126392, "sha256": "741e8898a0b7d90beaa36005ddb99a2c482ddeb7a1b755a09124d9546bad79e0"},
-          {"name": "libggml.so.0", "member": "llama-b12048/libggml.so.0.28.0", "bytes": 51040, "sha256": "8643a58bb37af6fb153e2ea98b48efa227855725ee51c05f4ca76b9867956463"},
-          {"name": "libllama.so.0", "member": "llama-b12048/libllama.so.0.8.0", "bytes": 5361824, "sha256": "e778b4b1a897f6cb8ff5dd0878723889e4f24d4920be6b1b9377bdc0911da642"}
+          {"name": "libggml-base.so.1", "member": "llama-b12893/libggml-base.so.1.1.1", "bytes": 951992, "sha256": "5afd0d4dd6dff287628cfaa52108c423d37462b73528570db8378ea6cab94dce"},
+          {"name": "libggml-cpu-alderlake.so", "member": "llama-b12893/libggml-cpu-alderlake.so", "bytes": 1481408, "sha256": "b70a286321d857d653a801defd9ccff4462f782f1ad9c575cad4a980d24dac6f"},
+          {"name": "libggml-cpu-cannonlake.so", "member": "llama-b12893/libggml-cpu-cannonlake.so", "bytes": 1640328, "sha256": "dce4f11ee645aa54566597fce4e747e6c6fac7960a8cc3e401c327b7f92169b7"},
+          {"name": "libggml-cpu-cascadelake.so", "member": "llama-b12893/libggml-cpu-cascadelake.so", "bytes": 1652320, "sha256": "67b1ab1a031b5ed10140acc077a53e8c45ffe7f424a384159f55b52f15921d92"},
+          {"name": "libggml-cpu-cooperlake.so", "member": "llama-b12893/libggml-cpu-cooperlake.so", "bytes": 1652392, "sha256": "ba9b4563787682517a1ec088534fbe124d88b0621a5c513dc3e8986ada6a2d6c"},
+          {"name": "libggml-cpu-haswell.so", "member": "llama-b12893/libggml-cpu-haswell.so", "bytes": 1481408, "sha256": "a891d2e3cc0b10e2b7ca13174db9913931d2be1b3ce8832063c9e76487f3eaa2"},
+          {"name": "libggml-cpu-icelake.so", "member": "llama-b12893/libggml-cpu-icelake.so", "bytes": 1652320, "sha256": "db96a2c3b6586554d931950c21a873bb054d610a9dddf71234ef4e0c8338f709"},
+          {"name": "libggml-cpu-ivybridge.so", "member": "llama-b12893/libggml-cpu-ivybridge.so", "bytes": 1417064, "sha256": "9acd6fedba9c7ee1ec0dd823afc557c89ef9038b6967c6741b42b558d0b455c8"},
+          {"name": "libggml-cpu-piledriver.so", "member": "llama-b12893/libggml-cpu-piledriver.so", "bytes": 1412968, "sha256": "9290f35ec1940f216adf3422cc581b3fb847eda0523749a246e67ef7d50f124a"},
+          {"name": "libggml-cpu-sandybridge.so", "member": "llama-b12893/libggml-cpu-sandybridge.so", "bytes": 1390408, "sha256": "accf0287bd03f277ca7c9e9ce42b59f41adc4ba644b869035b871c74e7028f5c"},
+          {"name": "libggml-cpu-sapphirerapids.so", "member": "llama-b12893/libggml-cpu-sapphirerapids.so", "bytes": 1918728, "sha256": "b5dcd01eeec715617eaaae4b6f5798ecdc250098d1d86750884fcaf90db874d7"},
+          {"name": "libggml-cpu-skylakex.so", "member": "llama-b12893/libggml-cpu-skylakex.so", "bytes": 1640328, "sha256": "6f9a3f234125128bfffe936a72ccb6f6accad4a5a6896863255541668e4ea2e5"},
+          {"name": "libggml-cpu-sse42.so", "member": "llama-b12893/libggml-cpu-sse42.so", "bytes": 998056, "sha256": "e5615115b61c7dfa5adc16c2c037dc7b704388901cc9d7f1d748aee640cac771"},
+          {"name": "libggml-cpu-x64.so", "member": "llama-b12893/libggml-cpu-x64.so", "bytes": 998136, "sha256": "8552461c4a5e09fa343562cad46380fa935b65cdd0aba5ad5549ab490d0285bc"},
+          {"name": "libggml-cpu-zen4.so", "member": "llama-b12893/libggml-cpu-zen4.so", "bytes": 1652392, "sha256": "23510308605301f182c4674e5b1452de222ba0467a8ed05b4eef027bf7bab606"},
+          {"name": "libggml-vulkan.so", "member": "llama-b12893/libggml-vulkan.so", "bytes": 46810752, "sha256": "3b41e2767757ec57f144feb3dbe61e1cfaa19a63f6571ff43caab07e1e7a1e5d"},
+          {"name": "libggml.so.1", "member": "llama-b12893/libggml.so.1.1.1", "bytes": 51040, "sha256": "cfe565e41d23150d9ca766e40f915d1d6e0d8c45bce154ca53a2028dd39c8583"},
+          {"name": "libllama.so.1", "member": "llama-b12893/libllama.so.1.1.0", "bytes": 6016920, "sha256": "a3dfcba38e93eadd76916136aed9fbfd553f8012797ded7fa339991578237ac5"}
         ],
         "macos-aarch64": [
-          {"name": "libggml-base.0.dylib", "member": "llama-b12048/libggml-base.0.28.0.dylib", "bytes": 770552, "sha256": "3d1a055ae500b87ae906fcfcdf6d6258d03a9c4acd871cf58574bc1a0d750428"},
-          {"name": "libggml-blas.0.dylib", "member": "llama-b12048/libggml-blas.0.28.0.dylib", "bytes": 58776, "sha256": "505df04b85bf698d39dc18c4fa6256333d1cba44e7339505cdbd1a647db3c603"},
-          {"name": "libggml-cpu.0.dylib", "member": "llama-b12048/libggml-cpu.0.28.0.dylib", "bytes": 959216, "sha256": "db03f3ffc662b1ff1f1b0f03260d76c6616f31e8cb9a0412c6c67330ede7dd6b"},
-          {"name": "libggml-metal.0.dylib", "member": "llama-b12048/libggml-metal.0.28.0.dylib", "bytes": 5621832, "sha256": "679eabe89b05497b6c53971c2f9f18f8af4ae48e25b41be7ecb0be19bb85fbbf"},
-          {"name": "libggml-rpc.0.dylib", "member": "llama-b12048/libggml-rpc.0.28.0.dylib", "bytes": 242800, "sha256": "a9e9fcd3b4086e007aa826aa1c3a96885545a02b535445fbd49c1a0e0749a2ad"},
-          {"name": "libggml.0.dylib", "member": "llama-b12048/libggml.0.28.0.dylib", "bytes": 60016, "sha256": "c3830dd10717fdf15bd9762a8a31598b0b71a5d7ab6623c0c43793676c54ac0d"},
-          {"name": "libllama.0.dylib", "member": "llama-b12048/libllama.0.8.0.dylib", "bytes": 3696416, "sha256": "dfd1c90404e4c6a298b538e9e2c5d773a854b79e104ba2b561888e87cc6a707b"}
+          {"name": "libggml-base.1.dylib", "member": "llama-b12893/libggml-base.1.1.1.dylib", "bytes": 790696, "sha256": "92245642a3ecd53a2d35a03209dfd6c2cb4380e02b31d3504b1bf51653014ecb"},
+          {"name": "libggml-blas.1.dylib", "member": "llama-b12893/libggml-blas.1.1.1.dylib", "bytes": 58776, "sha256": "c6c1e0ce695ba9f5332b2927fc98ef468677e5dcb2e4972748df3b1bb051cb93"},
+          {"name": "libggml-cpu.1.dylib", "member": "llama-b12893/libggml-cpu.1.1.1.dylib", "bytes": 976624, "sha256": "a4d853f858d50e6ade504df6a160a20e62550a1e02cf2d75b8503e7126aa6dc5"},
+          {"name": "libggml-metal.1.dylib", "member": "llama-b12893/libggml-metal.1.1.1.dylib", "bytes": 6134856, "sha256": "9a97666950f7e48200f3b555841d3ad27f25f05ba362fc25403460d68af4f0e2"},
+          {"name": "libggml-rpc.1.dylib", "member": "llama-b12893/libggml-rpc.1.1.1.dylib", "bytes": 265136, "sha256": "7870e6c3f8a71c7ee753c95ff07a5dc818423a4a06c778e6016aab55c84a9922"},
+          {"name": "libggml.1.dylib", "member": "llama-b12893/libggml.1.1.1.dylib", "bytes": 60016, "sha256": "6d0644931b7dab1c316b13a204544aceaf4f819905bbf3ddf3309134c1673af5"},
+          {"name": "libllama.1.dylib", "member": "llama-b12893/libllama.1.1.0.dylib", "bytes": 4246816, "sha256": "e5a0e881488fdc54cfb9a9d71632b3404ec08616deb612db0d86bbf9d5f781de"}
         ],
         "macos-x86_64": [
-          {"name": "libggml-base.0.dylib", "member": "llama-b12048/libggml-base.0.28.0.dylib", "bytes": 753920, "sha256": "ad55386138e19a633dce5b19bd586f608110f307158688e12273097d6f1c45b4"},
-          {"name": "libggml-blas.0.dylib", "member": "llama-b12048/libggml-blas.0.28.0.dylib", "bytes": 33688, "sha256": "0d87a3ab68b135d09795eb4fd871bbc5cceaa86905ebdfba3beb00bad197ef4e"},
-          {"name": "libggml-cpu.0.dylib", "member": "llama-b12048/libggml-cpu.0.28.0.dylib", "bytes": 1578144, "sha256": "af27c96385f856acaef5352aa106aaa05d52b16974a785c9e3cafedb3f8b88be"},
-          {"name": "libggml-rpc.0.dylib", "member": "llama-b12048/libggml-rpc.0.28.0.dylib", "bytes": 220112, "sha256": "662dfcb81437a0583198e88a4ad21c7fb92508b5ede54d9c356fc01bb4dae5d8"},
-          {"name": "libggml.0.dylib", "member": "llama-b12048/libggml.0.28.0.dylib", "bytes": 43216, "sha256": "4b123e4b5d78999af07ee2b8466ed7be30131beab07dd168623168aa954c1120"},
-          {"name": "libllama.0.dylib", "member": "llama-b12048/libllama.0.8.0.dylib", "bytes": 4002248, "sha256": "440d825857c0cab0e627a05436fca29992a5a9f33fae6ba9dd7de3ba4998b96b"}
+          {"name": "libggml-base.1.dylib", "member": "llama-b12893/libggml-base.1.1.1.dylib", "bytes": 771528, "sha256": "8ec6e38cc8aa05386f8ded4d25ce36a252aa91a93b7690f8b332f828c5a86868"},
+          {"name": "libggml-blas.1.dylib", "member": "llama-b12893/libggml-blas.1.1.1.dylib", "bytes": 33688, "sha256": "6736e584a760310faada05c8d53f70ad7a9a388ea7446be28f065ff363632148"},
+          {"name": "libggml-cpu.1.dylib", "member": "llama-b12893/libggml-cpu.1.1.1.dylib", "bytes": 1645376, "sha256": "7af3bd77d0c0cdf14f8f9e998119fc24f14245756bd29790ea41cf7983491bde"},
+          {"name": "libggml-rpc.1.dylib", "member": "llama-b12893/libggml-rpc.1.1.1.dylib", "bytes": 230224, "sha256": "598f9a287d08affd4a4c094b5a5a15d72618f3146715590445087bd18eae73b5"},
+          {"name": "libggml.1.dylib", "member": "llama-b12893/libggml.1.1.1.dylib", "bytes": 43216, "sha256": "67141611785c5c4429e88914ff47fa85e3bc3759f9684b195605de7501a00daf"},
+          {"name": "libllama.1.dylib", "member": "llama-b12893/libllama.1.1.0.dylib", "bytes": 4567256, "sha256": "390ba0250274e126c78b4e956e309d93f3313c857c99ef2e21b3874d0f91894b"}
         ],
         "windows-x86_64": [
-          {"name": "ggml-base.dll", "member": "ggml-base.dll", "bytes": 827904, "sha256": "1485c5e35871b272f2a63acfd67bee9987c1ad5a6dcf3c354d5e7d97f3414c93"},
-          {"name": "ggml-cpu-alderlake.dll", "member": "ggml-cpu-alderlake.dll", "bytes": 1442816, "sha256": "4197e8043e0e3ed53bf4ab90bcc6fa6f4c7c909afc83b69b879e205cdd839017"},
-          {"name": "ggml-cpu-cannonlake.dll", "member": "ggml-cpu-cannonlake.dll", "bytes": 1637888, "sha256": "53c41cc59bd7dfdb413b44cdb06320cb43a6dbfc4530fdb77139da168d0bd5f1"},
-          {"name": "ggml-cpu-cascadelake.dll", "member": "ggml-cpu-cascadelake.dll", "bytes": 1611776, "sha256": "1533c2ac34386d7599b86271abba59f92faf57d9ccfb26f154b6aadcfede1620"},
-          {"name": "ggml-cpu-cooperlake.dll", "member": "ggml-cpu-cooperlake.dll", "bytes": 1620992, "sha256": "f54d7f09b2b8000ff5744a58df38b4e9f5cce44b879a9b4697c946105ae02dd7"},
-          {"name": "ggml-cpu-haswell.dll", "member": "ggml-cpu-haswell.dll", "bytes": 1447424, "sha256": "c39ae48a679e548ca6c9f4cd67dec7df5fe97aa331452ca13b1aa27e242759c4"},
-          {"name": "ggml-cpu-icelake.dll", "member": "ggml-cpu-icelake.dll", "bytes": 1617920, "sha256": "67e83d4eb524a9f807a8183c8098f1c1f5c2c384644bfb102f8147834cdc7707"},
-          {"name": "ggml-cpu-ivybridge.dll", "member": "ggml-cpu-ivybridge.dll", "bytes": 1328640, "sha256": "6a1be84c6ba81ef5cbeb498f339118749460e22349a91d29ec5bf616acbd4425"},
-          {"name": "ggml-cpu-piledriver.dll", "member": "ggml-cpu-piledriver.dll", "bytes": 1321472, "sha256": "ab37a251b4025db8f782a4427b7e4901a866edf1a952afffd9e8b370bd85ebcb"},
-          {"name": "ggml-cpu-sandybridge.dll", "member": "ggml-cpu-sandybridge.dll", "bytes": 1319424, "sha256": "5dde731b405c0840dfb354009ecbad25507bd58c6d90fdc340e3fe658f98c2f2"},
-          {"name": "ggml-cpu-sapphirerapids.dll", "member": "ggml-cpu-sapphirerapids.dll", "bytes": 1897472, "sha256": "a6b0c0e5ecf7a7ee4db3f34fa4f702a380e35e8b7b99703829159a4952507b49"},
-          {"name": "ggml-cpu-skylakex.dll", "member": "ggml-cpu-skylakex.dll", "bytes": 1631744, "sha256": "86f537bd0f296044e9d44a28c93926eaf11105b5e2764adb07479fcc39001b54"},
-          {"name": "ggml-cpu-sse42.dll", "member": "ggml-cpu-sse42.dll", "bytes": 944128, "sha256": "99eed313866012ed841eadf0f4cecbe17b0a5cda992258076d26072be8b772e9"},
-          {"name": "ggml-cpu-x64.dll", "member": "ggml-cpu-x64.dll", "bytes": 935936, "sha256": "381fdcf0dcbeba23db1ace4537a55a1b52e587603349d8ebc26fb0b72375779b"},
-          {"name": "ggml-cpu-zen4.dll", "member": "ggml-cpu-zen4.dll", "bytes": 1627648, "sha256": "090a67e92b37506c8f12c4767c69ee3855d5522e2053a59500f39f0630ceaeed"},
-          {"name": "ggml-vulkan.dll", "member": "ggml-vulkan.dll", "bytes": 41985024, "sha256": "f5b0ec36b4665fa63a2d2083c16c968fd475f54ac4648d48554e999777435314"},
-          {"name": "ggml.dll", "member": "ggml.dll", "bytes": 78848, "sha256": "daa5284c68b9ff86e4debabd06faa97db9ca8409696fbbb6302f2f3ca4286cb7"},
-          {"name": "libomp.dll", "member": "libomp.dll", "bytes": 768000, "sha256": "a12116ba72d1d6820407cf30be23da04ce79d6bb8a71a5ee71759c5a1faa6f1c"},
-          {"name": "llama.dll", "member": "llama.dll", "bytes": 3754496, "sha256": "f9510099e79df7cb64d24c28974a3f1c40b4fbd607179a2e16ca705bd55162e6"}
+          {"name": "ggml-base.dll", "member": "ggml-base.dll", "bytes": 856064, "sha256": "aefb34167af7e1d348bb15608e69850d2b3d469d68c883a40b3179ca6d85a7eb"},
+          {"name": "ggml-cpu-alderlake.dll", "member": "ggml-cpu-alderlake.dll", "bytes": 1508864, "sha256": "edabb2f47bae9fedf6e57d613cba60eaf1397dfd773dfbc4a34368018b0d659d"},
+          {"name": "ggml-cpu-cannonlake.dll", "member": "ggml-cpu-cannonlake.dll", "bytes": 1744384, "sha256": "b0ed1dc76f50d99965c74f5a88cffef43c76eb08b2b1a0fdd24df8385edf8507"},
+          {"name": "ggml-cpu-cascadelake.dll", "member": "ggml-cpu-cascadelake.dll", "bytes": 1713664, "sha256": "f727d78286bd62ae72aae86a1a7b04237c73eb929f8d59eb29465a94b9b0df1e"},
+          {"name": "ggml-cpu-cooperlake.dll", "member": "ggml-cpu-cooperlake.dll", "bytes": 1722880, "sha256": "920c8f226a7e203f94e9a0b5b96bc9679d2e6d86ce6b0fc43607277f101248ea"},
+          {"name": "ggml-cpu-haswell.dll", "member": "ggml-cpu-haswell.dll", "bytes": 1515008, "sha256": "a4fbbb893610b73a6a024977acd8056ad1d808ecc6b26038dd9c2cccd1cb522c"},
+          {"name": "ggml-cpu-icelake.dll", "member": "ggml-cpu-icelake.dll", "bytes": 1722368, "sha256": "a316a05b1dd0eec749b0f7a0d57587cf2899e6540fd3cb0ea311bc813369a4ec"},
+          {"name": "ggml-cpu-ivybridge.dll", "member": "ggml-cpu-ivybridge.dll", "bytes": 1381888, "sha256": "80727069b9afd6585b2f89f8f4435bec16eeed8dd88bcc27840f0c08a4b45e94"},
+          {"name": "ggml-cpu-piledriver.dll", "member": "ggml-cpu-piledriver.dll", "bytes": 1376768, "sha256": "42d39e6239935873ed50fd2802ead4cf60a180572c88c86ba36525866932cf04"},
+          {"name": "ggml-cpu-sandybridge.dll", "member": "ggml-cpu-sandybridge.dll", "bytes": 1353216, "sha256": "fa3be7a1a32c667445faa8cd5dc466c84fccd9536117fb56f6412c7d0af08dda"},
+          {"name": "ggml-cpu-sapphirerapids.dll", "member": "ggml-cpu-sapphirerapids.dll", "bytes": 2001920, "sha256": "86627e032bf60e3d8ee86985fae4790d45d355a144f63bffb6e61f08343a2a42"},
+          {"name": "ggml-cpu-skylakex.dll", "member": "ggml-cpu-skylakex.dll", "bytes": 1735680, "sha256": "32ae2fba2eebb29529f44907be419ea23c4e83bb95d4e2c454288269e75094e0"},
+          {"name": "ggml-cpu-sse42.dll", "member": "ggml-cpu-sse42.dll", "bytes": 975360, "sha256": "b54749609295ff622c4b0914748c5697e840dade3e20acde8542ce494d915891"},
+          {"name": "ggml-cpu-x64.dll", "member": "ggml-cpu-x64.dll", "bytes": 968192, "sha256": "fa343a979a30e888fcef1744c26e3519140b167f10ad57ddf0a4053881f8cc14"},
+          {"name": "ggml-cpu-zen4.dll", "member": "ggml-cpu-zen4.dll", "bytes": 1731584, "sha256": "5d6061e0bd3e430b617995d47e0f16cba1b91f3b8bddbd41bf6819d4a0b21626"},
+          {"name": "ggml-vulkan.dll", "member": "ggml-vulkan.dll", "bytes": 47756800, "sha256": "3105a7e13d613b0f5b6f74c8ed9037f95d4601e66c3f3ba9d6b9831af8026e47"},
+          {"name": "ggml.dll", "member": "ggml.dll", "bytes": 78848, "sha256": "1f960704da0318518b9e4b5bfc81e97e232cd7ce4941272fd9c5891ce9fa43fd"},
+          {"name": "libomp.dll", "member": "libomp.dll", "bytes": 856064, "sha256": "1e4222f195d84e7355109d778e751dfe3c085e42c947f7fe3d7853181329dd40"},
+          {"name": "llama.dll", "member": "llama.dll", "bytes": 4282368, "sha256": "9be9bc8c201e5b889b94028a48b2445560246733091e4b39eb8db4a46e6c8a99"}
         ]
       }
     }

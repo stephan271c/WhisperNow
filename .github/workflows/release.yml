@@ -406,10 +406,10 @@ jobs:
             python3 scripts/stage_model_resources.py --resource-dir "$(dirname "$vad_model")"
             ! find "$root" -iname '*ydotool*' -print -quit | grep -q .
             test -f "$root/usr/libexec/whispernow/whispernow-input-helper"
-            llama="$(find "$root" -type f -name 'libllama.so.0' -path '*/llama/*' -printf '%h' -quit)"
+            llama="$(find "$root" -type f -name 'libllama.so.1' -path '*/llama/*' -printf '%h' -quit)"
             test -n "$llama"
             python3 scripts/stage_llama.py --platform linux-x86_64 --verify "$llama"
-            ldd "$llama/libllama.so.0" | tee -a release/inspect/linux-ldd.txt
+            ldd "$llama/libllama.so.1" | tee -a release/inspect/linux-ldd.txt
           done
           # The packages make the helper setgid input in their post-install
           # script and ship its uinput rule; the AppImage carries the install
@@ -539,7 +539,7 @@ jobs:
           test -n "$vad_model"
           python3 scripts/stage_model_resources.py --resource-dir "$(dirname "$vad_model")"
           python3 scripts/stage_llama.py --platform "${{ matrix.platform }}" --verify "$app/Contents/Frameworks"
-          otool -L "$app/Contents/Frameworks/libllama.0.dylib" | tee -a release/inspect/macos-otool.txt
+          otool -L "$app/Contents/Frameworks/libllama.1.dylib" | tee -a release/inspect/macos-otool.txt
           ! grep -E '/(Users|private/tmp|opt/homebrew|usr/local)/' release/inspect/macos-otool.txt
           "$binary" & pid=$!; sleep 10; kill -0 "$pid"; kill -TERM "$pid"; wait "$pid" || true
       - name: Stage signed packages under canonical release names

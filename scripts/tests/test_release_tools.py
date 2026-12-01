@@ -202,13 +202,13 @@ class NativeStagingTests(unittest.TestCase):
 
 class LlamaLibraryTests(unittest.TestCase):
     def fixture(self, root: Path) -> tuple[Path, Path]:
-        source = root / "llama-b12048"
+        source = root / "llama-b12893"
         source.mkdir()
-        (source / "libllama.so.0.8.0").write_bytes(b"fixture llama")
+        (source / "libllama.so.1.1.0").write_bytes(b"fixture llama")
         (source / "libggml-cpu-x64.so").write_bytes(b"fixture cpu")
         (source / "llama-server").write_bytes(b"not shipped")
-        (source / "libllama.so.0").symlink_to("libllama.so.0.8.0")
-        archive = root / "llama-b12048-bin-ubuntu-vulkan-x64.tar.gz"
+        (source / "libllama.so.1").symlink_to("libllama.so.1.1.0")
+        archive = root / "llama-b12893-bin-ubuntu-vulkan-x64.tar.gz"
         with tarfile.open(archive, "w:gz") as bundle:
             bundle.add(source, arcname=source.name)
         document = json.loads(
@@ -231,8 +231,8 @@ class LlamaLibraryTests(unittest.TestCase):
             },
             "libraries": {
                 "linux-x86_64": [
-                    {"name": "libggml-cpu-x64.so", "member": "llama-b12048/libggml-cpu-x64.so", **pin(b"fixture cpu")},
-                    {"name": "libllama.so.0", "member": "llama-b12048/libllama.so.0.8.0", **pin(b"fixture llama")},
+                    {"name": "libggml-cpu-x64.so", "member": "llama-b12893/libggml-cpu-x64.so", **pin(b"fixture cpu")},
+                    {"name": "libllama.so.1", "member": "llama-b12893/libllama.so.1.1.0", **pin(b"fixture llama")},
                 ]
             },
         }
@@ -258,7 +258,7 @@ class LlamaLibraryTests(unittest.TestCase):
             self.assertEqual(Path(staged.stdout.strip()), output.resolve())
             self.assertEqual(
                 {path.name: path.read_bytes() for path in output.iterdir()},
-                {"libllama.so.0": b"fixture llama", "libggml-cpu-x64.so": b"fixture cpu"},
+                {"libllama.so.1": b"fixture llama", "libggml-cpu-x64.so": b"fixture cpu"},
             )
             verified = self.run_stage("--verify", str(output), "--allowlist", str(allowlist))
             self.assertEqual(verified.returncode, 0, verified.stderr)
@@ -266,7 +266,7 @@ class LlamaLibraryTests(unittest.TestCase):
             extra = self.run_stage("--verify", str(output), "--allowlist", str(allowlist))
             self.assertIn("not the exact pinned set", extra.stderr)
             (output / "libggml-rpc.so").unlink()
-            (output / "libllama.so.0").write_bytes(b"Fixture llama")
+            (output / "libllama.so.1").write_bytes(b"Fixture llama")
             tampered = self.run_stage("--verify", str(output), "--allowlist", str(allowlist))
             self.assertNotEqual(tampered.returncode, 0)
             self.assertIn("does not match the allowlist", tampered.stderr)
@@ -286,7 +286,7 @@ class LlamaLibraryTests(unittest.TestCase):
                 "--archive", str(archive), "--output", str(frameworks), *common, platform="macos-aarch64"
             )
             self.assertEqual(staged.returncode, 0, staged.stderr)
-            (frameworks / "libllama.so.0").write_bytes(b"fixture llama, signed")
+            (frameworks / "libllama.so.1").write_bytes(b"fixture llama, signed")
             verified = self.run_stage("--verify", str(frameworks), *common, platform="macos-aarch64")
             self.assertEqual(verified.returncode, 0, verified.stderr)
             (frameworks / "libggml-cpu-x64.so").unlink()
@@ -329,7 +329,7 @@ class LlamaLibraryTests(unittest.TestCase):
             self.assertEqual(
                 {path.name: path.read_bytes() for path in output.iterdir()},
                 {
-                    "libllama.so.0": b"fixture llama",
+                    "libllama.so.1": b"fixture llama",
                     "libggml-cpu-x64.so": b"fixture cpu",
                     "msvcp140.dll": b"msvcp",
                     "vcruntime140.dll": b"vcruntime",
@@ -481,25 +481,25 @@ class MacSignatureTests(unittest.TestCase):
     def test_the_bundle_its_executables_and_its_frameworks_need_the_certificate(self):
         with tempfile.TemporaryDirectory() as directory:
             app = Path(directory) / "WhisperNow.app"
-            for name in ["MacOS/whispernow-desktop", "Frameworks/libllama.0.dylib", "Frameworks/libggml.0.dylib"]:
+            for name in ["MacOS/whispernow-desktop", "Frameworks/libllama.1.dylib", "Frameworks/libggml.1.dylib"]:
                 (app / "Contents" / name).parent.mkdir(parents=True, exist_ok=True)
                 (app / "Contents" / name).write_bytes(b"code")
             (app / "Contents" / "Resources").mkdir()
             (app / "Contents" / "Resources" / "icon.icns").write_bytes(b"icon")
             certificate = b"pinned"
-            signers = {"libggml.0.dylib": None}
+            signers = {"libggml.1.dylib": None}
             display = f'designated => identifier "x" and certificate root = H"{hashlib.sha1(certificate).hexdigest()}"'
             with patch.object(macos_signature, "signer", lambda path: signers.get(path.name, certificate)), \
                     patch.object(macos_signature.subprocess, "run") as run:
                 run.return_value.stdout, run.return_value.stderr = "", display
                 self.assertEqual(
                     macos_signature.problems(app, certificate),
-                    ["WhisperNow.app/Contents/Frameworks/libggml.0.dylib is not signed with the pinned certificate"],
+                    ["WhisperNow.app/Contents/Frameworks/libggml.1.dylib is not signed with the pinned certificate"],
                 )
             self.assertEqual(
                 [path.relative_to(app).as_posix() for path in macos_signature.signed_code(app)],
-                [".", "Contents/MacOS/whispernow-desktop", "Contents/Frameworks/libggml.0.dylib",
-                 "Contents/Frameworks/libllama.0.dylib"],
+                [".", "Contents/MacOS/whispernow-desktop", "Contents/Frameworks/libggml.1.dylib",
+                 "Contents/Frameworks/libllama.1.dylib"],
             )
 
 
@@ -667,7 +667,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
             desktop.mkdir(parents=True)
             llama = root / "release" / "llama"
             llama.mkdir(parents=True)
-            for name in ("libllama.0.dylib", "libggml.0.dylib", "not-a-framework.txt"):
+            for name in ("libllama.1.dylib", "libggml.1.dylib", "not-a-framework.txt"):
                 (llama / name).write_bytes(b"fixture")
             config = root / "signing-config.json"
             for program in (code, ast.unparse(ast.parse(code))):
@@ -688,7 +688,7 @@ class ReleaseWorkflowTests(unittest.TestCase):
                     self.assertEqual(signing["signingIdentity"], "fixture-certificate-fingerprint")
                     self.assertIs(signing["hardenedRuntime"], False)
                     self.assertEqual(signing["frameworks"], [
-                        str(llama / "libggml.0.dylib"), str(llama / "libllama.0.dylib")
+                        str(llama / "libggml.1.dylib"), str(llama / "libllama.1.dylib")
                     ])
 
 

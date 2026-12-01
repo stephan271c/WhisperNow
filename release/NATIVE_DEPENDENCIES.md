@@ -23,7 +23,7 @@ carries them in its `licenses/` folder.
 
 ## llama.cpp (the local cleanup model)
 
-AI cleanup's **Local cleanup model** provider runs in process on llama.cpp b12048's
+AI cleanup's **Local cleanup model** provider runs in process on llama.cpp b12893's
 public C API (`llama.h`). Nothing is compiled: the app opens the official release's
 shared libraries at run time, from the resources' `llama/` directory (on macOS, the
 bundle's `Contents/Frameworks/`, where they are signed with the app).
@@ -35,15 +35,15 @@ payload against the same pins with `--verify`.
 
 | Platform | Archive | Backends | Files | Unpacked | xz -6 |
 | --- | --- | --- | --- | --- | --- |
-| Linux x86_64 | `ubuntu-vulkan-x64.tar.gz` | Vulkan, CPU (13 CPU variants, best one chosen at run time) | 18 | 67.8 MB | 7.8 MB |
-| Windows x86_64 | `win-vulkan-x64.zip` | Vulkan, CPU (13 CPU variants), with LLVM `libomp.dll` | 19 | 67.8 MB | 7.6 MB |
-| macOS arm64 | `macos-arm64.tar.gz` | Metal, CPU (Accelerate BLAS) | 7 | 11.4 MB | 1.7 MB |
-| macOS x86_64 | `macos-x64.tar.gz` | CPU (Accelerate BLAS) | 6 | 6.6 MB | 1.8 MB |
+| Linux x86_64 | `ubuntu-vulkan-x64.tar.gz` | Vulkan, CPU (13 CPU variants, best one chosen at run time) | 18 | 74.8 MB | 8.3 MB |
+| Windows x86_64 | `win-vulkan-x64.zip` | Vulkan, CPU (13 CPU variants), with LLVM `libomp.dll` | 19 | 75.3 MB | 8.5 MB |
+| macOS arm64 | `macos-arm64.tar.gz` | Metal, CPU (Accelerate BLAS) | 7 | 12.5 MB | 1.9 MB |
+| macOS x86_64 | `macos-x64.tar.gz` | CPU (Accelerate BLAS) | 6 | 7.3 MB | 2.0 MB |
 
-Packages grow by roughly the compressed size: about 8 MB with xz or LZMA (deb, rpm,
-NSIS), about 22 MB with gzip-class compression (AppImage), and 1.5–3 MB on macOS.
-Nothing is compiled, so builds take no longer; staging downloads one 12–38 MB archive.
-The Vulkan backend accounts for about 44 MB on Linux and Windows. It loads only where
+Packages grow by roughly the compressed size: about 8.5 MB with xz or LZMA (deb, rpm,
+NSIS), about 24 MB with gzip-class compression (AppImage), and 2–3 MB on macOS.
+Nothing is compiled, so builds take no longer; staging downloads one 13–40 MB archive.
+The Vulkan backend accounts for about 47 MB on Linux and Windows. It loads only where
 a Vulkan loader (`libvulkan.so.1`, `vulkan-1.dll`) exists; without one, or without a
 usable GPU, the model runs on the CPU. It goes to the first GPU that takes it, discrete
 before integrated and the one with the most memory first; AI cleanup's Use GPU switch

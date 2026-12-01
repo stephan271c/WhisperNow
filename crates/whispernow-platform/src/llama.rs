@@ -21,12 +21,12 @@ use whispernow_domain::ipc::CleanupDevice;
 
 /// The release's libraries, in load order: each needs the ones before it.
 #[cfg(target_os = "linux")]
-const LIBRARIES: [&str; 3] = ["libggml-base.so.0", "libggml.so.0", "libllama.so.0"];
+const LIBRARIES: [&str; 3] = ["libggml-base.so.1", "libggml.so.1", "libllama.so.1"];
 #[cfg(target_os = "macos")]
 const LIBRARIES: [&str; 3] = [
-    "libggml-base.0.dylib",
-    "libggml.0.dylib",
-    "libllama.0.dylib",
+    "libggml-base.1.dylib",
+    "libggml.1.dylib",
+    "libllama.1.dylib",
 ];
 #[cfg(target_os = "windows")]
 const LIBRARIES: [&str; 3] = ["ggml-base.dll", "ggml.dll", "llama.dll"];
