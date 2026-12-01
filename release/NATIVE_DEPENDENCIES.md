@@ -1,6 +1,6 @@
 # Bundled native dependencies
 
-WhisperNow uses the official `sherpa-onnx` 2.0.0 Rust crate and its default
+WhisperNow uses the official `sherpa-onnx` 2.0.3 Rust crate and its default
 static CPU libraries. The native code is linked into the application executable;
 installers must not contain a separate sherpa-onnx or ONNX Runtime shared
 library and installed binaries must not require a development library path.
@@ -13,8 +13,8 @@ directory. Linux x86_64, Windows x86_64, macOS arm64, and macOS x86_64 have
 separate archive names, byte lengths, SHA-256 hashes, and upstream release URLs.
 
 The static link set contains sherpa-onnx, ONNX Runtime, kaldi-decoder,
-kaldi-native-fbank, OpenFst/kaldifst, KissFFT, utf8proc and simple-sentencepiece
-code. `native-allowlist.json` lists the upstream components and licenses
+kaldi-native-fbank, kaldi-hmm-gmm, kaldi_native_io, OpenFst/kaldifst, KissFFT,
+utf8proc and simple-sentencepiece code. `native-allowlist.json` lists the upstream components and licenses
 represented by the archive.
 
 `native-licenses/` contains the exact hash-pinned license snapshots named by
