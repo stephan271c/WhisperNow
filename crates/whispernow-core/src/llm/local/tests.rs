@@ -1,10 +1,8 @@
-use std::ops::ControlFlow;
-
 use whispernow_domain::ChatFormat;
 
 use super::{
-    DRAFT_TOKENS, DecodeContext, LocalDecodeError, LocalDecodeOutput, LocalDecodeRequest,
-    LocalFinish, Outputs, PromptBatching, Reply, State, Token, decode, ngram_draft, prompt_chunks,
+    DRAFT_TOKENS, DecodeContext, LocalDecodeError, LocalDecodeRequest, LocalFinish, Outputs,
+    PromptBatching, Reply, State, Token, decode, decode_reply, ngram_draft, prompt_chunks,
     render_prompt,
 };
 
@@ -71,6 +69,11 @@ impl Fake {
 
     fn tokens(&self, text: &str) -> Vec<Token> {
         self.tokenize(text.as_bytes(), false).expect("tokenizes")
+    }
+
+    fn prompt(&self, format: ChatFormat, transcript: &str) -> Vec<Token> {
+        let prompt = render_prompt(format, "<s>", transcript);
+        self.tokenize(prompt.as_bytes(), true).expect("tokenizes")
     }
 
     /// The reply in `history`: everything after the assistant turn's opening.
@@ -226,42 +229,40 @@ fn run(
     transcript: &str,
     draft: Option<&str>,
     max_tokens: usize,
-) -> Result<LocalDecodeOutput, LocalDecodeError> {
-    let prompt = render_prompt(ChatFormat::ChatMl, "<s>", transcript.trim());
-    let tokens = fake.tokenize(prompt.as_bytes(), true)?;
-    decode(
-        fake,
-        LocalDecodeRequest {
-            prompt: tokens,
-            chat_format: ChatFormat::ChatMl,
-            max_tokens,
-            draft,
-        },
-        |_| ControlFlow::Continue(()),
-    )
+) -> Result<(Reply, LocalFinish), LocalDecodeError> {
+    let prompt = fake.prompt(ChatFormat::ChatMl, transcript);
+    decode_reply(fake, prompt, ChatFormat::ChatMl, max_tokens, draft, || {
+        false
+    })
 }
 
-fn text(output: &LocalDecodeOutput) -> &str {
-    std::str::from_utf8(&output.text).expect("UTF-8 reply")
+fn text(reply: &Reply) -> &str {
+    std::str::from_utf8(&reply.text).expect("UTF-8 reply")
 }
 
 #[test]
 fn a_gemma4_prompt_is_split_at_its_own_user_turn() {
     let mut fake = fake_following(" the cat", &[]);
-    let prompt = render_prompt(ChatFormat::Gemma4, "<s>", "q");
-    let tokens = fake.tokenize(prompt.as_bytes(), true).expect("tokenizes");
-    decode(
+    let prompt = fake.prompt(ChatFormat::Gemma4, "q");
+    let output = decode(
         &mut fake,
         LocalDecodeRequest {
-            prompt: tokens,
+            prompt,
             chat_format: ChatFormat::Gemma4,
             max_tokens: 64,
-            draft: None,
+            draft: "the cat",
         },
-        |_| ControlFlow::Continue(()),
+        || false,
     )
     .expect("decodes");
     assert_eq!(fake.batches[0], (0, 1, Outputs::Nothing), "BOS alone");
+    assert!(
+        fake.batches
+            .iter()
+            .any(|&(_, _, outputs)| outputs == Outputs::All)
+    );
+    assert_eq!(output.text.as_slice(), b" the cat");
+    assert_eq!(output.finish, LocalFinish::EndOfTurn);
 }
 
 #[test]
@@ -340,7 +341,7 @@ fn drafts_tokenize_after_the_reply_tail() {
         cached: fake.tokens("x the"),
         sampled: fake.token(" cat"),
         reply: Reply {
-            tokens: fake.tokens(" the cat"),
+            token_count: 2,
             ..Reply::default()
         },
     };
@@ -350,7 +351,6 @@ fn drafts_tokenize_after_the_reply_tail() {
     );
     // A tail that merges with the draft is dropped: the words tokenize alone.
     state.sampled = fake.token(" ");
-    state.reply.tokens = vec![fake.token(" the"), fake.token(" ")];
     assert_eq!(
         state.tokenize_draft(&fake, b"cat").expect("tokenizes"),
         fake.tokens("cat")
@@ -360,19 +360,15 @@ fn drafts_tokenize_after_the_reply_tail() {
 #[test]
 fn plain_decoding_follows_the_model_to_its_end_of_turn() {
     let mut fake = fake_following(" the cat sat.", &[]);
-    let output = run(&mut fake, "q", None, 64).expect("decodes");
-    assert_eq!(text(&output), " the cat sat.");
-    assert_eq!(output.finish, LocalFinish::EndOfTurn);
-    assert_eq!(output.tokens.last(), Some(&END));
-    assert_eq!((output.drafted, output.accepted), (0, 0));
+    let (reply, finish) = run(&mut fake, "q", None, 64).expect("decodes");
+    assert_eq!(text(&reply), " the cat sat.");
+    assert_eq!(finish, LocalFinish::EndOfTurn);
+    assert_eq!(reply.tokens.last(), Some(&END));
+    assert_eq!((reply.drafted, reply.accepted), (0, 0));
     // The prompt: BOS, the user turn up to 4 + 512 tokens before the end, then the last 4.
-    let prompt_batches: Vec<_> = fake.batches[..3]
-        .iter()
-        .map(|&(start, length, outputs)| (start, length, outputs))
-        .collect();
-    let prompt_len = output.prompt_tokens;
+    let prompt_len = fake.prompt(ChatFormat::ChatMl, "q").len();
     assert_eq!(
-        prompt_batches,
+        fake.batches[..3],
         [
             (0, 1, Outputs::Nothing),
             (1, prompt_len - 5, Outputs::Nothing),
@@ -385,11 +381,12 @@ fn plain_decoding_follows_the_model_to_its_end_of_turn() {
 fn speculative_decoding_writes_what_plain_decoding_writes_in_fewer_passes() {
     let reply = " The cat sat on the mat. The dog sat on the mat. The cat sat on a mat.";
     let mut plain = fake_following(reply, &[]);
-    let expected = run(&mut plain, "the cat sat on the mat", None, 64).expect("decodes");
+    let (expected, expected_finish) =
+        run(&mut plain, "the cat sat on the mat", None, 64).expect("decodes");
     assert_eq!(text(&expected), reply);
 
     let mut drafted = fake_following(reply, &[]);
-    let output = run(
+    let (output, finish) = run(
         &mut drafted,
         "the cat sat on the mat",
         Some("The cat sat on the mat. The dog sat on the mat. The cat sat on a mat."),
@@ -398,9 +395,10 @@ fn speculative_decoding_writes_what_plain_decoding_writes_in_fewer_passes() {
     .expect("decodes");
     assert_eq!(output.text, expected.text);
     assert_eq!(output.tokens, expected.tokens);
+    assert_eq!(finish, expected_finish);
     assert!(output.accepted > 0);
     assert!(output.accepted <= output.drafted);
-    assert!(output.passes < expected.passes);
+    assert!(drafted.batches.len() < plain.batches.len());
     assert!(
         drafted.batches[3..]
             .iter()
@@ -412,9 +410,9 @@ fn speculative_decoding_writes_what_plain_decoding_writes_in_fewer_passes() {
 fn an_empty_draft_text_still_drafts_from_ngrams() {
     let reply = " the cat sat on the mat the cat sat on the mat the cat sat on the mat";
     let mut plain = fake_following(reply, &[]);
-    let expected = run(&mut plain, "q", None, 64).expect("decodes");
+    let (expected, _) = run(&mut plain, "q", None, 64).expect("decodes");
     let mut drafted = fake_following(reply, &[]);
-    let output = run(&mut drafted, "q", Some(""), 64).expect("decodes");
+    let (output, _) = run(&mut drafted, "q", Some(""), 64).expect("decodes");
     assert_eq!(output.tokens, expected.tokens);
     assert!(
         output.accepted > 0,
@@ -426,11 +424,11 @@ fn an_empty_draft_text_still_drafts_from_ngrams() {
 fn the_penalty_counts_the_prompt_and_every_sampled_token() {
     // The reply repeats " the"; penalized, it scores 10 / 1.05 < 9.8.
     let mut fake = fake_following(" the the cat", &[(1, " dog", 9.8)]);
-    let output = run(&mut fake, "q", None, 64).expect("decodes");
+    let (output, _) = run(&mut fake, "q", None, 64).expect("decodes");
     assert_eq!(text(&output), " the dog");
     // A word from the prompt is penalized from the start.
     let mut fake = fake_following(" cat", &[(0, " dog", 9.8)]);
-    let output = run(&mut fake, "a cat", None, 64).expect("decodes");
+    let (output, _) = run(&mut fake, "a cat", None, 64).expect("decodes");
     assert_eq!(text(&output), " dog");
 }
 
@@ -441,11 +439,11 @@ fn drafted_tokens_count_toward_the_penalty_as_they_are_verified() {
     let reply = " a the the cat";
     let rivals = [(2, " dog", 9.8)];
     let mut plain = fake_following(reply, &rivals);
-    let expected = run(&mut plain, "q", None, 64).expect("decodes");
+    let (expected, _) = run(&mut plain, "q", None, 64).expect("decodes");
     assert_eq!(text(&expected), " a the dog");
 
     let mut drafted = fake_following(reply, &rivals);
-    let output = run(&mut drafted, "q", Some("a the the cat"), 64).expect("decodes");
+    let (output, _) = run(&mut drafted, "q", Some("a the the cat"), 64).expect("decodes");
     assert_eq!(output.tokens, expected.tokens);
     assert_eq!((output.drafted, output.accepted), (3, 1));
 }
@@ -454,67 +452,71 @@ fn drafted_tokens_count_toward_the_penalty_as_they_are_verified() {
 fn the_output_limit_cuts_the_reply_off() {
     for draft in [None, Some("the cat sat on the mat")] {
         let mut fake = fake_following(" the cat sat on the mat", &[]);
-        let output = run(&mut fake, "q", draft, 3).expect("decodes");
-        assert_eq!(text(&output), " the cat sat");
-        assert_eq!(output.finish, LocalFinish::OutputLimit);
-        assert_eq!(output.tokens.len(), 3);
+        let (reply, finish) = run(&mut fake, "q", draft, 3).expect("decodes");
+        assert_eq!(text(&reply), " the cat sat");
+        assert_eq!(finish, LocalFinish::OutputLimit);
+        assert_eq!(reply.tokens.len(), 3);
     }
 }
 
 #[test]
 fn an_end_of_turn_at_the_limit_still_ends_the_turn() {
     let mut fake = fake_following(" the cat", &[]);
-    let output = run(&mut fake, "q", None, 3).expect("decodes");
-    assert_eq!(output.finish, LocalFinish::EndOfTurn);
+    let (_, finish) = run(&mut fake, "q", None, 3).expect("decodes");
+    assert_eq!(finish, LocalFinish::EndOfTurn);
 }
 
 #[test]
 fn a_full_context_cuts_the_reply_off_and_a_long_prompt_is_refused() {
     let mut fake = fake_following(" the cat sat on the mat", &[]);
     fake.context_size = 14;
-    let output = run(&mut fake, "q", Some("the cat sat on the mat"), 64).expect("decodes");
-    assert_eq!(output.finish, LocalFinish::ContextFull);
-    assert_eq!(text(&output), " the cat");
+    let (reply, finish) = run(&mut fake, "q", Some("the cat sat on the mat"), 64).expect("decodes");
+    assert_eq!(finish, LocalFinish::ContextFull);
+    assert_eq!(text(&reply), " the cat");
     assert_eq!(fake.memory.len(), 13);
 
     fake.context_size = 8;
-    assert_eq!(
+    assert!(matches!(
         run(&mut fake, "q", None, 64),
         Err(LocalDecodeError::PromptTooLong)
-    );
+    ));
 }
 
 #[test]
-fn breaking_between_passes_stops_the_decode() {
+fn cancellation_stops_the_decode_after_generation_starts() {
     let mut fake = fake_following(" the cat sat on the mat", &[]);
-    let prompt = render_prompt(ChatFormat::ChatMl, "<s>", "q");
-    let tokens = fake.tokenize(prompt.as_bytes(), true).expect("tokenizes");
-    let mut seen = Vec::new();
+    fake.checkpoints = false;
+    let prompt = fake.prompt(ChatFormat::ChatMl, "q");
+    let prompt_tokens = prompt.len();
+    let mut checks = 0;
     let result = decode(
         &mut fake,
         LocalDecodeRequest {
-            prompt: tokens,
+            prompt,
             chat_format: ChatFormat::ChatMl,
             max_tokens: 64,
-            draft: None,
+            draft: "",
         },
-        |reply| {
-            seen.push(reply.to_vec());
-            if reply.len() >= 8 {
-                ControlFlow::Break(())
-            } else {
-                ControlFlow::Continue(())
-            }
+        || {
+            checks += 1;
+            checks >= 3
         },
     );
     assert_eq!(result, Err(LocalDecodeError::Stopped));
-    assert_eq!(seen.last().map(Vec::as_slice), Some(&b" the cat"[..]));
+    assert_eq!(
+        fake.batches,
+        [
+            (0, prompt_tokens, Outputs::Last),
+            (prompt_tokens, 1, Outputs::Last),
+        ]
+    );
 }
 
 #[test]
 fn without_checkpoints_the_prompt_is_one_batch() {
     let mut fake = fake_following(" the", &[]);
     fake.checkpoints = false;
-    let output = run(&mut fake, "q", None, 64).expect("decodes");
-    assert_eq!(fake.batches[0], (0, output.prompt_tokens, Outputs::Last));
+    let prompt_tokens = fake.prompt(ChatFormat::ChatMl, "q").len();
+    run(&mut fake, "q", None, 64).expect("decodes");
+    assert_eq!(fake.batches[0], (0, prompt_tokens, Outputs::Last));
 }

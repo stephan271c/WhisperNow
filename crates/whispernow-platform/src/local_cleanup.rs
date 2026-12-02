@@ -6,7 +6,6 @@
 mod engine;
 
 use std::{
-    ops::ControlFlow,
     path::PathBuf,
     sync::{
         Arc, Mutex, PoisonError,
@@ -22,7 +21,7 @@ use whispernow_core::llm::{
     local::{LocalDecodeError, LocalDecodeOutput, LocalFinish},
 };
 
-use self::engine::{EngineError, LocalCleanupEngine, default_threads};
+use self::engine::{EngineError, LocalCleanupEngine, default_threads, keep_or_replace};
 use crate::{
     llama,
     models::{ModelStore, ModelStoreError},
@@ -215,17 +214,17 @@ fn response(output: &LocalDecodeOutput) -> LlmResponse {
     }
 }
 
-/// The engine for `model_id`: the loaded one, or loaded now. Only one model is kept, so
-/// another is freed first.
+/// The engine for `model_id`: the loaded one, or loaded now in place of another.
 fn load<'engine>(
     shared: &Shared,
     engine: &'engine mut Option<(ModelId, LocalCleanupEngine)>,
     model_id: &ModelId,
 ) -> Result<&'engine mut LocalCleanupEngine, ModelLoadError> {
-    let (_, loaded) = match engine.take().filter(|(loaded, _)| loaded == model_id) {
-        Some(kept) => engine.insert(kept),
-        None => engine.insert((model_id.to_owned(), load_engine(shared, model_id)?)),
-    };
+    let (_, loaded) = keep_or_replace(
+        engine,
+        |(loaded, _)| loaded == model_id,
+        || load_engine(shared, model_id).map(|loaded| (model_id.to_owned(), loaded)),
+    )?;
     Ok(loaded)
 }
 
@@ -297,13 +296,7 @@ fn run(commands: &mpsc::Receiver<Command>, shared: &Shared) {
                 }
                 let result = match load(shared, &mut engine, &job.model_id) {
                     Ok(loaded) => {
-                        loaded.decode(&job.transcript, job.max_output_tokens, &job.draft, |_| {
-                            if stopped() {
-                                ControlFlow::Break(())
-                            } else {
-                                ControlFlow::Continue(())
-                            }
-                        })
+                        loaded.decode(&job.transcript, job.max_output_tokens, &job.draft, stopped)
                     }
                     Err(error) => Err(EngineError::Load(error)),
                 };
@@ -350,6 +343,7 @@ mod tests {
             },
             languages: Vec::new(),
             benchmark: None,
+            featured: false,
         }
     }
 
@@ -427,5 +421,22 @@ mod tests {
             load("unknown"),
             Some(ModelLoadError::Store(ModelStoreError::UnknownModel))
         ));
+    }
+
+    #[test]
+    fn a_decoded_reply_supplies_the_text_and_finish_reason() {
+        for (finish, finish_reason) in [
+            (LocalFinish::EndOfTurn, LlmFinishReason::Finished),
+            (LocalFinish::OutputLimit, LlmFinishReason::OutputLimit),
+            (LocalFinish::ContextFull, LlmFinishReason::OutputLimit),
+        ] {
+            let output = LocalDecodeOutput {
+                text: "The café opens at four.".as_bytes().to_vec(),
+                finish,
+            };
+            let reply = response(&output);
+            assert_eq!(reply.text, "The café opens at four.");
+            assert_eq!(reply.finish_reason, finish_reason);
+        }
     }
 }

@@ -13,7 +13,7 @@ fn main() {
 }
 
 /// Links Tauri's default manifest (Common Controls v6) into every binary, tests included.
-/// tauri-build 2.7.4 embeds it only in `[[bin]]` targets, and a test binary without it can't
+/// tauri-build 2.7.6 embeds it only in `[[bin]]` targets, and a test binary without it can't
 /// start on Windows (`STATUS_ENTRYPOINT_NOT_FOUND`).
 fn embed_windows_manifest() {
     if std::env::var("CARGO_CFG_TARGET_ENV").as_deref() != Ok("msvc") {

@@ -12,6 +12,7 @@ use whispernow_core::audio::{
     AudioBlock, AudioCapture, AudioEvent, AudioInput, AudioInputError, AudioProcessor, AudioSink,
 };
 
+use cpal::DeviceId;
 use whispernow_domain::AudioDeviceId;
 use whispernow_domain::ipc::AudioDevice;
 
@@ -25,7 +26,7 @@ const DEFAULT_DEVICE_POLL_INTERVAL: Duration = Duration::from_millis(250);
 const LEVEL_OBSERVATION_INTERVAL: Duration = Duration::from_millis(50);
 
 /// Every start creates a dedicated worker that owns downmixing, resampling,
-/// level aggregation, and sink delivery. The CPAL callback only normalizes into
+/// level aggregation, and sink delivery. The CPAL callback only converts samples into
 /// a pooled buffer and calls `try_send` on a bounded queue.
 pub struct CpalAudioInput {
     backend: Arc<dyn CaptureBackend>,
@@ -136,7 +137,7 @@ struct CaptureWorker {
     backend: Arc<dyn CaptureBackend>,
     stream: Box<dyn CaptureStream>,
     device: Option<AudioDeviceId>,
-    resolved_device_id: String,
+    resolved_device_id: DeviceId,
     sink: Arc<dyn AudioSink>,
     request_started: Option<Instant>,
     fault: Arc<FaultFlag>,
@@ -301,8 +302,12 @@ mod tests {
         }
     }
 
+    fn device_id(id: &str) -> DeviceId {
+        DeviceId::new(cpal::available_hosts()[0], id)
+    }
+
     struct FakeBackend {
-        default_id: Mutex<Option<String>>,
+        default_id: Mutex<Option<DeviceId>>,
         chunks: Mutex<VecDeque<Vec<f32>>>,
         stops: Arc<AtomicUsize>,
         fault_on_open: Mutex<Option<StreamFault>>,
@@ -312,7 +317,7 @@ mod tests {
     impl FakeBackend {
         fn new(chunks: impl IntoIterator<Item = Vec<f32>>) -> Self {
             Self {
-                default_id: Mutex::new(Some("device-1".to_owned())),
+                default_id: Mutex::new(Some(device_id("device-1"))),
                 chunks: Mutex::new(chunks.into_iter().collect()),
                 stops: Arc::new(AtomicUsize::new(0)),
                 fault_on_open: Mutex::new(None),
@@ -354,7 +359,7 @@ mod tests {
                     .lock()
                     .expect("default lock")
                     .clone()
-                    .unwrap_or_else(|| "device-1".to_owned()),
+                    .unwrap_or_else(|| device_id("device-1")),
                 sample_rate_hz: 48_000,
                 channels: std::num::NonZeroUsize::new(2).expect("channels"),
                 recycle,
@@ -363,7 +368,7 @@ mod tests {
             })
         }
 
-        fn current_default_id(&self) -> Result<Option<String>, AudioInputError> {
+        fn current_default_id(&self) -> Result<Option<DeviceId>, AudioInputError> {
             Ok(self.default_id.lock().expect("default lock").clone())
         }
     }
@@ -499,7 +504,7 @@ mod tests {
         let service = service(Arc::clone(&backend));
         let (sink, faulted) = RecordingSink::signalling_fault();
         let capture = start(&service, Arc::clone(&sink) as Arc<dyn AudioSink>).expect("start");
-        *backend.default_id.lock().expect("default lock") = Some("device-2".to_owned());
+        *backend.default_id.lock().expect("default lock") = Some(device_id("device-2"));
         assert_eq!(
             faulted
                 .recv_timeout(Duration::from_secs(2))

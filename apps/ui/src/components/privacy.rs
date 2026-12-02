@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 use whispernow_domain::{
-    CleanupTarget, HistoryLimit, HistoryRetention, RemoteProvider, SettingChange, Settings,
+    CleanupTarget, HistoryLimit, HistoryRetention, ProviderEndpoint, SettingChange, Settings,
 };
 
 use super::settings::{AutosaveRow, SettingsLoading};
@@ -63,19 +63,11 @@ pub(crate) fn cleanup_destination(settings: &Settings) -> Option<String> {
     let CleanupTarget::Remote(target) = settings.active_cleanup_target()? else {
         return None;
     };
-    let provider = target.provider.provider();
-    let endpoint = match &target.provider {
-        RemoteProvider::Ollama(None) => return None,
-        RemoteProvider::OpenAi(endpoint)
-        | RemoteProvider::Anthropic(endpoint)
-        | RemoteProvider::OpenRouter(endpoint)
-        | RemoteProvider::Gemini(endpoint)
-        | RemoteProvider::Ollama(endpoint) => endpoint.as_ref(),
-        RemoteProvider::Custom(endpoint) => Some(endpoint),
-    };
-    match endpoint {
-        Some(endpoint) if endpoint.is_on_this_computer() => None,
-        Some(endpoint) => Some(endpoint.origin()),
-        None => Some(provider.label().to_owned()),
+    if target.provider.endpoint().is_on_this_computer() {
+        return None;
     }
+    Some(target.provider.saved_endpoint().map_or_else(
+        || target.provider.provider().label().to_owned(),
+        ProviderEndpoint::origin,
+    ))
 }

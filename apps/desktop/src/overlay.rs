@@ -6,7 +6,7 @@ use whispernow_domain::{AppError, ErrorCategory, WindowGeometry};
 
 mod tauri_window;
 
-pub(crate) use tauri_window::{apply, monitor_area};
+pub(crate) use tauri_window::{apply, monitor_areas};
 
 pub(crate) const OVERLAY_LOGICAL_SIZE: (f64, f64) = (360.0, 132.0);
 const EDGE_MARGIN: f64 = 48.0;
@@ -70,7 +70,7 @@ pub(crate) fn monitor_under_cursor(
 
 /// Converts with the target monitor's own scale factor, which keeps placement correct on
 /// mixed-DPI setups.
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     reason = "rounded window dimensions and margins are far inside i32"
 )]

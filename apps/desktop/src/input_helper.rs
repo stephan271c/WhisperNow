@@ -195,9 +195,7 @@ impl HelperPastePlatform {
     /// keyboard cannot be created, or `XWayland` has no clipboard.
     pub(crate) fn connect() -> Option<Self> {
         let path = helper_path()?;
-        let clipboard = NativeClipboard::connect()
-            .inspect_err(|error| tracing::warn!(?error, "the XWayland clipboard is unavailable"))
-            .ok()?;
+        let clipboard = connect_xwayland_clipboard()?;
         let (sender, answers) = mpsc::channel();
         let mut helper = spawn(&path, ["--paste"], move |line| {
             match line.map(|line| sender.send(line)) {
@@ -273,6 +271,12 @@ impl PastePlatform for HelperPastePlatform {
             _ => KeystrokeOutcome::Uncertain(NativePasteError::InjectionFailed),
         }
     }
+}
+
+pub(crate) fn connect_xwayland_clipboard() -> Option<NativeClipboard> {
+    NativeClipboard::connect()
+        .inspect_err(|error| tracing::warn!(?error, "the XWayland clipboard is unavailable"))
+        .ok()
 }
 
 fn helper_path() -> Option<PathBuf> {

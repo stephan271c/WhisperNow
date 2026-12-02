@@ -14,7 +14,7 @@ pub const KEY_RIGHTCTRL: u16 = 97;
 pub const KEY_RIGHTALT: u16 = 100;
 pub const KEY_LEFTMETA: u16 = 125;
 pub const KEY_RIGHTMETA: u16 = 126;
-pub const MAX_KEY_CODE: u16 = 0x2ff;
+pub const KEY_MAX: u16 = 0x2ff;
 
 /// Ctrl, Alt and Super, left and right. A chord must hold one of these, so the
 /// helper can never report plain or shifted typing.

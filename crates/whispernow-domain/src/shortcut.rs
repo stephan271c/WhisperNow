@@ -22,6 +22,15 @@ pub enum ShortcutModifier {
 }
 
 impl ShortcutModifier {
+    pub const ALL: [Self; 4] = [Self::Control, Self::Alt, Self::Shift, Self::Meta];
+
+    /// Names that also read as a modifier, besides each one's [`Self::as_str`].
+    const ALIASES: [(&'static str, Self); 3] = [
+        ("control", Self::Control),
+        ("super", Self::Meta),
+        ("cmd", Self::Meta),
+    ];
+
     #[must_use]
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -63,13 +72,14 @@ impl FromStr for ShortcutModifier {
     type Err = UnknownShortcutModifier;
 
     fn from_str(value: &str) -> Result<Self, UnknownShortcutModifier> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "ctrl" | "control" => Ok(Self::Control),
-            "alt" => Ok(Self::Alt),
-            "shift" => Ok(Self::Shift),
-            "meta" | "super" | "cmd" => Ok(Self::Meta),
-            _ => Err(UnknownShortcutModifier),
-        }
+        let value = value.trim();
+        Self::ALL
+            .into_iter()
+            .map(|modifier| (modifier.as_str(), modifier))
+            .chain(Self::ALIASES)
+            .find(|(name, _)| name.eq_ignore_ascii_case(value))
+            .map(|(_, modifier)| modifier)
+            .ok_or(UnknownShortcutModifier)
     }
 }
 

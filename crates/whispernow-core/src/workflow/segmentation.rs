@@ -263,7 +263,7 @@ fn longest_pause_middle<'frame>(frames: impl Iterator<Item = &'frame FrameStats>
 }
 
 fn mean_square(samples: &[f32]) -> f32 {
-    #[allow(
+    #[expect(
         clippy::cast_precision_loss,
         reason = "frame lengths are far below f32's exact integer range"
     )]
@@ -307,7 +307,7 @@ mod tests {
         tone(seconds, 0.0)
     }
 
-    #[allow(
+    #[expect(
         clippy::cast_possible_truncation,
         clippy::cast_sign_loss,
         reason = "test durations are small positive values"

@@ -1,9 +1,3 @@
-#![allow(
-    clippy::cast_lossless,
-    clippy::cast_possible_truncation,
-    clippy::cast_precision_loss
-)]
-
 use std::num::NonZeroUsize;
 
 use rubato::{
@@ -84,6 +78,12 @@ pub(crate) fn convert_interleaved_to_mono(
         return Err(AudioProcessingError::IncompleteInterleavedFrame);
     }
 
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        reason = "the mean of samples in [-1, 1] over a few channels fits f32"
+    )]
+    let mean = |sum: f64| (sum / channels as f64) as f32;
     Ok(input
         .chunks_exact(channels)
         .map(|frame| {
@@ -93,7 +93,7 @@ pub(crate) fn convert_interleaved_to_mono(
                 .map(clean_sample)
                 .map(f64::from)
                 .sum::<f64>();
-            (sum / channels as f64) as f32
+            mean(sum)
         })
         .collect())
 }
@@ -288,6 +288,10 @@ mod tests {
         );
     }
 
+    #[expect(
+        clippy::cast_precision_loss,
+        reason = "a second of samples is far below f32's exact integer range"
+    )]
     fn resample_in_chunks(rate: u32, chunk_sizes: &[usize]) -> Vec<f32> {
         let input_len = usize::try_from(rate).expect("rate fits usize");
         let input: Vec<f32> = (0..input_len)

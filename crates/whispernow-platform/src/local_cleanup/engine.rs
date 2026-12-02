@@ -1,6 +1,6 @@
 //! The loaded cleanup model and its contexts, used from one thread.
 
-use std::{ops::ControlFlow, path::Path, rc::Rc};
+use std::{path::Path, rc::Rc};
 
 use whispernow_core::llm::{
     DraftText,
@@ -67,18 +67,17 @@ impl LocalCleanupEngine {
             WARM_UP_TRANSCRIPT,
             WARM_UP_TOKENS,
             &DraftText::from_transcript(WARM_UP_TRANSCRIPT),
-            |_| ControlFlow::Continue(()),
+            || false,
         )
         .map(drop)
     }
 
-    /// `between_passes` sees the reply so far and stops the decode by breaking.
     pub(crate) fn decode(
         &mut self,
         transcript: &str,
         max_output_tokens: usize,
         draft: &DraftText,
-        between_passes: impl FnMut(&[u8]) -> ControlFlow<()>,
+        cancelled: impl FnMut() -> bool,
     ) -> Result<LocalDecodeOutput, EngineError> {
         let chat_format = self.chat_format;
         let rendered = local::render_prompt(chat_format, &self.model.bos_text(), transcript);
@@ -101,9 +100,9 @@ impl LocalCleanupEngine {
                 prompt: tokens,
                 chat_format,
                 max_tokens: max_output_tokens,
-                draft: Some(draft.as_str()),
+                draft: draft.as_str(),
             },
-            between_passes,
+            cancelled,
         )
         .map_err(EngineError::Decode)
     }
@@ -121,9 +120,9 @@ impl LocalCleanupEngine {
 }
 
 /// Keeps the value in `slot` if `fits`, else replaces it with `create()`. A rejected value is
-/// dropped before `create` runs: a context holds the KV cache and compute buffers (VRAM on the
-/// GPU backend), so creating first would hold two at once.
-fn keep_or_replace<T, E>(
+/// dropped before `create` runs: a model or a context (its KV cache and compute buffers) holds
+/// VRAM on the GPU backend, so creating first would hold two at once.
+pub(super) fn keep_or_replace<T, E>(
     slot: &mut Option<T>,
     fits: impl FnOnce(&T) -> bool,
     create: impl FnOnce() -> Result<T, E>,

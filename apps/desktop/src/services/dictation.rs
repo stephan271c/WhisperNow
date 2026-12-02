@@ -241,10 +241,7 @@ impl Dictation {
     /// Ends the dictation in flight early, keeping its audio in history.
     pub(crate) fn cancel(&self) -> Result<(), AppError> {
         self.state.update(|state| {
-            if !matches!(
-                state.phase,
-                Phase::Recording { .. } | Phase::Processing { .. }
-            ) {
+            if !state.phase.is_busy() {
                 return Err(not_recording());
             }
             state.request_cancel(CancelReason::User);

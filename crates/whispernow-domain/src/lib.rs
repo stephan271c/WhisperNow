@@ -24,7 +24,7 @@ pub use models::{
     InvalidModelId, ModelAvailability, ModelBenchmark, ModelDefinition, ModelFamily, ModelId,
     ModelLayout, ModelRegistry, ModelSource, Rating, SpeechBenchmark, WerSource,
 };
-pub use provider::{EndpointError, LlmProvider, ProviderEndpoint, UnknownLlmProvider};
+pub use provider::{ApiKeyUse, EndpointError, LlmProvider, ProviderEndpoint, UnknownLlmProvider};
 pub use settings::{
     ApiKey, InvalidApiKey, ProviderSettings, PythonSettings, SettingChange, Settings,
     SetupCheckpoint, SetupProgress, SetupStep, ThemePreference, VocabularyReplacement,

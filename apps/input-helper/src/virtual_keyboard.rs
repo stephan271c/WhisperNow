@@ -130,7 +130,7 @@ impl VirtualKeyboard {
     /// For the requests that take an integer or nothing.
     fn request(&self, request: libc::Ioctl, argument: libc::c_ulong) -> io::Result<()> {
         // SAFETY: the requests passed here read no memory.
-        #[allow(unsafe_code, reason = "uinput is configured only by ioctl")]
+        #[expect(unsafe_code, reason = "uinput is configured only by ioctl")]
         let result = unsafe { libc::ioctl(self.file.as_raw_fd(), request, argument) };
         checked(result)
     }
@@ -138,7 +138,7 @@ impl VirtualKeyboard {
     fn setup(&self, setup: &libc::uinput_setup) -> io::Result<()> {
         // SAFETY: UI_DEV_SETUP reads one `uinput_setup` through the pointer,
         // which is valid for the call.
-        #[allow(unsafe_code, reason = "uinput is configured only by ioctl")]
+        #[expect(unsafe_code, reason = "uinput is configured only by ioctl")]
         let result = unsafe {
             libc::ioctl(
                 self.file.as_raw_fd(),

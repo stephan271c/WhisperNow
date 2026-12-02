@@ -466,7 +466,7 @@ impl UpdateController {
     }
 
     pub(crate) async fn restart_to_update(self: &Arc<Self>) -> Result<UpdateState, AppError> {
-        let dictating = self.backend.state.snapshot().phase.is_busy();
+        let dictating = self.backend.state.lock().phase.is_busy();
         if !self.update(|updates| updates.reserve_restart(dictating)) {
             return Ok(self.snapshot());
         }
@@ -556,7 +556,7 @@ fn update_route(
 }
 
 #[tauri::command]
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "Tauri command state injection requires an owned State wrapper"
 )]
@@ -572,7 +572,7 @@ pub(crate) async fn check_for_updates(
 }
 
 #[tauri::command]
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "Tauri command state injection requires an owned State wrapper"
 )]
@@ -598,7 +598,7 @@ fn shut_down_for_update(app: &AppHandle) {
 }
 
 #[tauri::command]
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "Tauri command state injection requires an owned State wrapper"
 )]

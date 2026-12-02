@@ -40,12 +40,16 @@ use std::process::ExitCode;
 
 #[cfg(target_os = "linux")]
 fn main() -> ExitCode {
-    let specs = std::env::args().skip(1).collect::<Vec<_>>();
+    let specs = std::env::args_os().skip(1).collect::<Vec<_>>();
     if specs == ["--paste"] {
         return paste();
     }
     let [spec] = specs.as_slice() else {
         eprintln!("expected one recording shortcut chord");
+        return ExitCode::from(64);
+    };
+    let Some(spec) = spec.to_str() else {
+        eprintln!("the recording shortcut chord is not UTF-8");
         return ExitCode::from(64);
     };
     match spec.parse::<chord::Chord>() {

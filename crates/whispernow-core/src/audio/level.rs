@@ -54,7 +54,11 @@ impl AudioLevelAccumulator {
     }
 
     #[must_use]
-    #[allow(clippy::cast_possible_truncation, clippy::cast_precision_loss)]
+    #[expect(
+        clippy::cast_possible_truncation,
+        clippy::cast_precision_loss,
+        reason = "sample counts stay far below 2^52 and the RMS of samples in [-1, 1] fits f32"
+    )]
     pub fn summary(&self) -> AudioLevelSummary {
         let rms = if self.sample_count == 0 {
             0.0

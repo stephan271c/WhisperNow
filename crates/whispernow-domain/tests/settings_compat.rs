@@ -5,8 +5,8 @@ use serde_json::{Value, json};
 use whispernow_domain::{
     ApiKey, AudioDeviceId, CLEANUP_MODEL_IDS, DEFAULT_CLEANUP_MODEL_ID, HistoryLimit,
     HistoryRetention, LlmProvider, ModelId, ProviderEndpoint, ProviderSettings, PythonSettings,
-    RecordingMode, Settings, SetupCheckpoint, SetupProgress, SetupStep, Shortcut, ShortcutKey,
-    ShortcutModifier, VocabularyReplacement, WindowGeometry,
+    RecordingMode, SettingChange, Settings, SetupCheckpoint, SetupProgress, SetupStep, Shortcut,
+    ShortcutKey, ShortcutModifier, VocabularyReplacement, WindowGeometry,
 };
 
 fn parse_json<T: DeserializeOwned>(document: &str) -> T {
@@ -62,9 +62,12 @@ fn settings_round_trip_and_missing_fields_take_defaults() {
         }),
         ..Settings::default()
     };
-    settings
-        .provider_settings_mut(LlmProvider::Gemini)
-        .choose_model("gemini-test".to_owned());
+    SettingChange::ChooseProviderModel {
+        provider: LlmProvider::Gemini,
+        model: "gemini-test".to_owned(),
+    }
+    .apply(&mut settings)
+    .expect("choose a provider model");
     let document = serde_json::to_string(&settings).expect("serialize settings");
     assert_eq!(parse_json::<Settings>(&document), settings);
     let saved: Value = parse_json(&document);

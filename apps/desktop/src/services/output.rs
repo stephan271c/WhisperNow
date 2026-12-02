@@ -13,7 +13,7 @@ use whispernow_domain::{AppError, ErrorCategory};
 use whispernow_platform::{NativePasteError, NativePastePlatform};
 
 #[cfg(target_os = "linux")]
-use crate::input_helper::HelperPastePlatform;
+use crate::input_helper::{HelperPastePlatform, connect_xwayland_clipboard};
 #[cfg(target_os = "linux")]
 use std::{
     sync::{Mutex, mpsc as std_mpsc},
@@ -71,12 +71,7 @@ impl Output {
             HelperPastePlatform::connect().map_or_else(
                 || {
                     tracing::info!("the paste helper is unavailable; pasting through the portal");
-                    let clipboard = NativeClipboard::connect()
-                        .inspect_err(|error| {
-                            tracing::warn!(?error, "the XWayland clipboard is unavailable");
-                        })
-                        .ok()
-                        .map(Mutex::new);
+                    let clipboard = connect_xwayland_clipboard().map(Mutex::new);
                     OutputOperation::Wayland {
                         portal: WaylandOutputPortal::spawn(path, stopping.clone()),
                         clipboard,
@@ -300,7 +295,9 @@ where
         let workers =
             std::mem::take(&mut *self.workers.lock().expect("paste workers lock poisoned"));
         for worker in workers {
-            let _ = worker.join();
+            if worker.join().is_err() {
+                tracing::error!("a paste worker panicked while ending");
+            }
         }
     }
 }
@@ -522,7 +519,9 @@ impl WaylandOutputPortal {
         let (reply, receiver) = std_mpsc::sync_channel(1);
         let _ = self.commands.send(WaylandOutputCommand::Shutdown { reply });
         let _ = receiver.recv_timeout(Duration::from_secs(5));
-        let _ = worker.join();
+        if worker.join().is_err() {
+            tracing::error!("the Wayland output worker panicked while ending");
+        }
     }
 }
 

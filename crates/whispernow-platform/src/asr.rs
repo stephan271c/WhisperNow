@@ -128,10 +128,14 @@ fn recognizer_config(model: &ResolvedModel) -> Result<OfflineRecognizerConfig, A
 }
 
 fn artifact_path(root: &Path, artifact: impl AsRef<Path>) -> Result<String, AsrError> {
-    root.join(artifact)
-        .into_os_string()
-        .into_string()
-        .map_err(|_| AsrError::LoadFailed)
+    sherpa_path(&root.join(artifact))
+        .map(str::to_owned)
+        .ok_or(AsrError::LoadFailed)
+}
+
+/// sherpa-onnx takes paths as C strings, so only UTF-8 without NUL can reach it.
+pub(crate) fn sherpa_path(path: &Path) -> Option<&str> {
+    path.to_str().filter(|path| !path.contains('\0'))
 }
 
 #[cfg(test)]

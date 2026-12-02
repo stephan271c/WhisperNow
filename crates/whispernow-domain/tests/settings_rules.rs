@@ -5,6 +5,24 @@ use whispernow_domain::{
     ShortcutModifier, VocabularyReplacement,
 };
 
+fn choose_model(settings: &mut Settings, provider: LlmProvider, model: &str) {
+    SettingChange::ChooseProviderModel {
+        provider,
+        model: model.to_owned(),
+    }
+    .apply(settings)
+    .expect("choose a provider model");
+}
+
+fn set_endpoint(settings: &mut Settings, provider: LlmProvider, url: &str) {
+    SettingChange::ProviderEndpoint {
+        provider,
+        api_base: Some(ProviderEndpoint::parse(url).expect("endpoint")),
+    }
+    .apply(settings)
+    .expect("set a provider endpoint");
+}
+
 fn shortcut(modifiers: &[ShortcutModifier], key: &str) -> Shortcut {
     Shortcut {
         modifiers: modifiers.iter().copied().collect(),
@@ -94,9 +112,13 @@ fn a_chosen_model_name_is_trimmed_and_refused_when_blank_or_multi_line() {
 #[test]
 fn bad_saved_model_names_block_no_choice_or_removal() {
     let mut saved = Settings::default();
-    saved
-        .provider_settings_mut(LlmProvider::OpenRouter)
-        .saved_models = vec![" ".to_owned(), "same".to_owned(), "same".to_owned()];
+    saved.llm_provider_settings.insert(
+        LlmProvider::OpenRouter,
+        ProviderSettings {
+            saved_models: vec![" ".to_owned(), "same".to_owned(), "same".to_owned()],
+            ..ProviderSettings::default()
+        },
+    );
     assert_eq!(saved.validate(), Ok(()));
     for change in [
         SettingChange::ChooseProviderModel {
@@ -119,28 +141,38 @@ fn bad_saved_model_names_block_no_choice_or_removal() {
 
 #[test]
 fn the_model_list_keeps_the_active_model_and_follows_choices_and_removals() {
-    let mut openai = ProviderSettings::default();
-    openai.choose_model("gpt-5".to_owned());
-    assert_eq!(openai.saved_models, ["gpt-5"]);
+    let mut settings = Settings::default();
+    let remove = |settings: &mut Settings, model: &str| {
+        SettingChange::RemoveProviderModel {
+            provider: LlmProvider::OpenAi,
+            model: model.to_owned(),
+        }
+        .apply(settings)
+        .expect("remove a provider model");
+    };
+    let openai = |settings: &Settings| settings.provider_settings(LlmProvider::OpenAi).clone();
 
-    openai.choose_model("gpt-5-mini".to_owned());
-    assert_eq!(openai.saved_models, ["gpt-5", "gpt-5-mini"]);
-    assert_eq!(openai.model.as_deref(), Some("gpt-5-mini"));
+    choose_model(&mut settings, LlmProvider::OpenAi, "gpt-5");
+    assert_eq!(openai(&settings).saved_models, ["gpt-5"]);
 
-    openai.choose_model("gpt-5".to_owned());
-    assert_eq!(openai.saved_models, ["gpt-5", "gpt-5-mini"]);
+    choose_model(&mut settings, LlmProvider::OpenAi, "gpt-5-mini");
+    assert_eq!(openai(&settings).saved_models, ["gpt-5", "gpt-5-mini"]);
+    assert_eq!(openai(&settings).model.as_deref(), Some("gpt-5-mini"));
 
-    openai.remove_model("gpt-5");
-    assert_eq!(openai.saved_models, ["gpt-5-mini"]);
+    choose_model(&mut settings, LlmProvider::OpenAi, "gpt-5");
+    assert_eq!(openai(&settings).saved_models, ["gpt-5", "gpt-5-mini"]);
+
+    remove(&mut settings, "gpt-5");
+    assert_eq!(openai(&settings).saved_models, ["gpt-5-mini"]);
     assert_eq!(
-        openai.model.as_deref(),
+        openai(&settings).model.as_deref(),
         Some("gpt-5-mini"),
         "the first saved model takes over"
     );
 
-    openai.remove_model("gpt-5-mini");
-    assert_eq!(openai.saved_models, Vec::<String>::new());
-    assert_eq!(openai.model, None);
+    remove(&mut settings, "gpt-5-mini");
+    assert_eq!(openai(&settings).saved_models, Vec::<String>::new());
+    assert_eq!(openai(&settings).model, None);
 }
 
 #[test]
@@ -149,9 +181,7 @@ fn the_cleanup_target_keeps_the_model_name_as_saved() {
         llm_provider: LlmProvider::OpenRouter,
         ..Settings::default()
     };
-    settings
-        .provider_settings_mut(LlmProvider::OpenRouter)
-        .choose_model("openrouter/auto".to_owned());
+    choose_model(&mut settings, LlmProvider::OpenRouter, "openrouter/auto");
     let CleanupTarget::Remote(target) = settings.cleanup_target().expect("a remote target") else {
         panic!("remote cleanup target");
     };
@@ -197,9 +227,7 @@ fn incomplete_cleanup_settings_save_with_a_warning_until_repaired() {
         .cleanup_warning()
         .expect("warning for the missing model");
     assert!(warning.contains(LlmProvider::Custom.label()));
-    settings
-        .provider_settings_mut(LlmProvider::Custom)
-        .choose_model("local".to_owned());
+    choose_model(&mut settings, LlmProvider::Custom, "local");
     assert_eq!(
         settings.cleanup_target(),
         Err(MissingCleanupField::Endpoint)
@@ -208,8 +236,11 @@ fn incomplete_cleanup_settings_save_with_a_warning_until_repaired() {
         .cleanup_warning()
         .expect("warning for the missing endpoint");
     assert!(warning.contains(LlmProvider::Custom.label()));
-    settings.provider_settings_mut(LlmProvider::Custom).api_base =
-        Some(ProviderEndpoint::parse("http://localhost:8080/v1").expect("endpoint"));
+    set_endpoint(
+        &mut settings,
+        LlmProvider::Custom,
+        "http://localhost:8080/v1",
+    );
     assert_eq!(settings.cleanup_warning(), None);
     let CleanupTarget::Remote(target) = settings.cleanup_target().expect("repaired target") else {
         panic!("remote cleanup target");
@@ -238,13 +269,14 @@ fn cleanup_has_an_active_target_only_while_enabled_and_resolved() {
     );
 
     settings.llm_provider = LlmProvider::Custom;
-    settings
-        .provider_settings_mut(LlmProvider::Custom)
-        .choose_model("local".to_owned());
+    choose_model(&mut settings, LlmProvider::Custom, "local");
     assert_eq!(settings.active_cleanup_target(), None);
 
-    settings.provider_settings_mut(LlmProvider::Custom).api_base =
-        Some(ProviderEndpoint::parse("http://localhost:8080/v1").expect("endpoint"));
+    set_endpoint(
+        &mut settings,
+        LlmProvider::Custom,
+        "http://localhost:8080/v1",
+    );
     assert_eq!(
         settings.active_cleanup_target(),
         settings.cleanup_target().ok()
@@ -366,9 +398,7 @@ fn a_change_edits_only_its_own_setting() {
         recording_mode: RecordingMode::Toggle,
         ..Settings::default()
     };
-    expected
-        .provider_settings_mut(LlmProvider::Gemini)
-        .choose_model("gemini-test".to_owned());
+    choose_model(&mut expected, LlmProvider::Gemini, "gemini-test");
     assert_eq!(
         settings, expected,
         "an unknown cleanup model is the default"

@@ -163,7 +163,6 @@ macro_rules! api {
     ($($library:ident { $($name:ident: fn($($argument:ty),*) $(-> $output:ty)?;)* })*) => {
         /// The resolved functions. Valid while the libraries they came from stay loaded,
         /// which is for the life of the process.
-        #[allow(clippy::struct_field_names)]
         pub(super) struct Api {
             $($(pub $name: unsafe extern "C" fn($($argument),*) $(-> $output)?,)*)*
         }

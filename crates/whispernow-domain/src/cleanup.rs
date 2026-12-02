@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{borrow::Cow, fmt};
 
 use thiserror::Error;
 
@@ -41,6 +41,34 @@ impl RemoteProvider {
             LlmProvider::Custom => endpoint.map(Self::Custom),
             LlmProvider::LocalCleanup => None,
         }
+    }
+
+    /// The endpoint the settings name; `None` uses the provider's default address.
+    #[must_use]
+    pub const fn saved_endpoint(&self) -> Option<&ProviderEndpoint> {
+        match self {
+            Self::OpenAi(endpoint)
+            | Self::Anthropic(endpoint)
+            | Self::OpenRouter(endpoint)
+            | Self::Ollama(endpoint)
+            | Self::Gemini(endpoint) => endpoint.as_ref(),
+            Self::Custom(endpoint) => Some(endpoint),
+        }
+    }
+
+    /// The endpoint requests go to: the saved one, or else the provider's default address.
+    #[must_use]
+    pub fn endpoint(&self) -> Cow<'_, ProviderEndpoint> {
+        self.saved_endpoint().map_or_else(
+            || {
+                Cow::Owned(
+                    self.provider()
+                        .default_endpoint()
+                        .expect("only a custom provider has no default address"),
+                )
+            },
+            Cow::Borrowed,
+        )
     }
 
     #[must_use]

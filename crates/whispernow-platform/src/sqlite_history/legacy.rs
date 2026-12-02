@@ -5,7 +5,7 @@ use serde::Deserialize;
 use time::{OffsetDateTime, PrimitiveDateTime, format_description::well_known::Rfc3339};
 use whispernow_domain::{AppError, EntryStatus, ErrorCategory, UtcMillis};
 
-use super::status_text;
+use super::{open_error, status_text};
 use crate::AppPaths;
 
 /// One record of the Python release's `history.json`; its other fields are not kept.
@@ -22,18 +22,18 @@ struct LegacyRecord {
 pub(super) fn import_legacy(
     connection: &mut Connection,
     paths: &AppPaths,
-) -> Result<Option<AppError>, &'static str> {
+) -> Result<Option<AppError>, AppError> {
     let document = match fs::read_to_string(paths.history_file()) {
         Ok(document) => document,
         Err(error) if error.kind() == ErrorKind::NotFound => return Ok(None),
-        Err(_) => return Err("history_import_read"),
+        Err(error) => return Err(open_error("history_import_read")(error)),
     };
     let Ok(records) = serde_json::from_str::<Vec<LegacyRecord>>(&document) else {
         fs::rename(
             paths.history_file(),
             paths.unreadable_history_file(&AppPaths::unreadable_stamp()),
         )
-        .map_err(|_| "history_import_invalid_backup")?;
+        .map_err(open_error("history_import_invalid_backup"))?;
         tracing::warn!(
             code = "history_import_invalid",
             "malformed legacy transcription history was moved aside"
@@ -46,16 +46,17 @@ pub(super) fn import_legacy(
     };
     let transaction = connection
         .transaction()
-        .map_err(|_| "history_import_begin")?;
+        .map_err(open_error("history_import_begin"))?;
     for record in records {
         import_record(&transaction, record)?;
     }
-    if fs::rename(paths.history_file(), paths.migrated_history_file()).is_err() {
+    if let Err(error) = fs::rename(paths.history_file(), paths.migrated_history_file()) {
         transaction
             .rollback()
-            .map_err(|_| "history_import_rollback")?;
+            .map_err(open_error("history_import_rollback"))?;
         tracing::warn!(
             code = "history_import_rename",
+            %error,
             "legacy transcription history was not imported because it could not be renamed"
         );
         return Ok(Some(AppError::new(
@@ -64,16 +65,17 @@ pub(super) fn import_legacy(
             "Legacy transcription history could not be imported",
         )));
     }
-    if transaction.commit().is_err() {
+    if let Err(error) = transaction.commit() {
+        let failed = open_error("history_import_commit")(error);
         fs::rename(paths.migrated_history_file(), paths.history_file())
-            .map_err(|_| "history_import_restore")?;
-        return Err("history_import_commit");
+            .map_err(open_error("history_import_restore"))?;
+        return Err(failed);
     }
     Ok(None)
 }
 
 /// Imports one Python record as an entry. A record whose recognition failed keeps no transcript.
-fn import_record(transaction: &Transaction<'_>, record: LegacyRecord) -> Result<(), &'static str> {
+fn import_record(transaction: &Transaction<'_>, record: LegacyRecord) -> Result<(), AppError> {
     let created_at = parse_legacy_timestamp(&record.timestamp).unwrap_or(UtcMillis(0));
     let failed = record.raw_text == "[ERROR]";
     let (status, raw_text, error) = if failed {
@@ -97,7 +99,7 @@ fn import_record(transaction: &Transaction<'_>, record: LegacyRecord) -> Result<
                 error,
             ],
         )
-        .map_err(|_| "history_import_record")?;
+        .map_err(open_error("history_import_record"))?;
     Ok(())
 }
 

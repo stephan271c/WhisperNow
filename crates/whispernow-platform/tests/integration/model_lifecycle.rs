@@ -87,6 +87,7 @@ fn definition(url: String, archive: &[u8]) -> ModelDefinition {
         },
         languages: Vec::new(),
         benchmark: None,
+        featured: false,
     }
 }
 

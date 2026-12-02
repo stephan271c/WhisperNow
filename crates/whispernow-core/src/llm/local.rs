@@ -19,10 +19,7 @@
 //! - Generation stops at an end-of-generation token, or when the reply reaches `max_tokens`
 //!   or fills the context, which count as cut off.
 
-use std::{
-    fmt,
-    ops::{ControlFlow, Range},
-};
+use std::{fmt, ops::Range};
 
 use thiserror::Error;
 use whispernow_domain::ChatFormat;
@@ -124,9 +121,8 @@ pub struct LocalDecodeRequest<'request> {
     pub prompt: Vec<Token>,
     pub chat_format: ChatFormat,
     pub max_tokens: usize,
-    /// `Some` decodes speculatively with this text as the transcript draft, which may be
-    /// empty; `None` decodes one token at a time.
-    pub draft: Option<&'request str>,
+    /// An empty transcript draft still allows n-gram speculation.
+    pub draft: &'request str,
 }
 
 impl fmt::Debug for LocalDecodeRequest<'_> {
@@ -135,7 +131,7 @@ impl fmt::Debug for LocalDecodeRequest<'_> {
             .debug_struct("LocalDecodeRequest")
             .field("prompt_token_count", &self.prompt.len())
             .field("max_tokens", &self.max_tokens)
-            .field("draft_byte_count", &self.draft.map(str::len))
+            .field("draft_byte_count", &self.draft.len())
             .finish()
     }
 }
@@ -154,16 +150,7 @@ pub enum LocalFinish {
 pub struct LocalDecodeOutput {
     /// The reply's bytes: every sampled token's text, the end-of-turn token's being empty.
     pub text: Vec<u8>,
-    /// Every sampled token, the end-of-turn token included.
-    pub tokens: Vec<Token>,
-    pub prompt_tokens: usize,
     pub finish: LocalFinish,
-    /// Draft tokens decoded for verification (the server's `timings.draft_n`).
-    pub drafted: usize,
-    /// Draft tokens the model kept (`timings.draft_n_accepted`).
-    pub accepted: usize,
-    /// Batches decoded after the prompt.
-    pub passes: usize,
 }
 
 impl fmt::Debug for LocalDecodeOutput {
@@ -171,35 +158,44 @@ impl fmt::Debug for LocalDecodeOutput {
         formatter
             .debug_struct("LocalDecodeOutput")
             .field("text_byte_count", &self.text.len())
-            .field("token_count", &self.tokens.len())
-            .field("prompt_tokens", &self.prompt_tokens)
             .field("finish", &self.finish)
-            .field("drafted", &self.drafted)
-            .field("accepted", &self.accepted)
-            .field("passes", &self.passes)
             .finish_non_exhaustive()
     }
 }
 
-/// Decodes one reply. `between_passes` sees the reply so far after the prompt and after
-/// every pass, and stops the decode by breaking.
+/// Checks cancellation before each prompt batch and generation pass.
 pub fn decode<C: DecodeContext>(
     context: &mut C,
     request: LocalDecodeRequest<'_>,
-    mut between_passes: impl FnMut(&[u8]) -> ControlFlow<()>,
+    cancelled: impl FnMut() -> bool,
 ) -> Result<LocalDecodeOutput, LocalDecodeError> {
-    let LocalDecodeRequest {
-        prompt,
-        chat_format,
-        max_tokens,
-        draft,
-    } = request;
+    let (reply, finish) = decode_reply(
+        context,
+        request.prompt,
+        request.chat_format,
+        request.max_tokens,
+        Some(request.draft),
+        cancelled,
+    )?;
+    Ok(LocalDecodeOutput {
+        text: reply.text,
+        finish,
+    })
+}
+
+fn decode_reply<C: DecodeContext>(
+    context: &mut C,
+    prompt: Vec<Token>,
+    chat_format: ChatFormat,
+    max_tokens: usize,
+    draft: Option<&str>,
+    mut cancelled: impl FnMut() -> bool,
+) -> Result<(Reply, LocalFinish), LocalDecodeError> {
     context.clear();
     let context_size = context.context_size();
     if prompt.is_empty() || prompt.len() + 1 >= context_size {
         return Err(LocalDecodeError::PromptTooLong);
     }
-    let prompt_tokens = prompt.len();
     let mut sampler = Sampler::new(context.vocabulary_size(), &context.suppressed_tokens());
     for &token in &prompt {
         sampler.accept(token);
@@ -224,7 +220,7 @@ pub fn decode<C: DecodeContext>(
     let last_chunk = chunks.len() - 1;
     let mut last_length = 0;
     for (index, chunk) in chunks.into_iter().enumerate() {
-        if between_passes(&[]).is_break() {
+        if cancelled() {
             return Err(LocalDecodeError::Stopped);
         }
         let outputs = if index == last_chunk {
@@ -244,27 +240,16 @@ pub fn decode<C: DecodeContext>(
     };
     let mut finish = state.reply.push(context, first, &state.cached, max_tokens);
     let mut aligner = draft.map(WordAligner::new);
-    let mut passes = 0;
     let finish = loop {
         if let Some(finish) = finish {
             break finish;
         }
-        if between_passes(&state.reply.text).is_break() {
+        if cancelled() {
             return Err(LocalDecodeError::Stopped);
         }
-        passes += 1;
         finish = state.pass(context, &mut sampler, aligner.as_mut(), max_tokens)?;
     };
-    let reply = state.reply;
-    Ok(LocalDecodeOutput {
-        text: reply.text,
-        tokens: reply.tokens,
-        prompt_tokens,
-        finish,
-        drafted: reply.drafted,
-        accepted: reply.accepted,
-        passes,
-    })
+    Ok((state.reply, finish))
 }
 
 struct State {
@@ -278,8 +263,12 @@ struct State {
 #[derive(Default)]
 struct Reply {
     text: Vec<u8>,
+    token_count: usize,
+    #[cfg(test)]
     tokens: Vec<Token>,
+    #[cfg(test)]
     drafted: usize,
+    #[cfg(test)]
     accepted: usize,
 }
 
@@ -294,12 +283,14 @@ impl Reply {
         max_tokens: usize,
     ) -> Option<LocalFinish> {
         self.text.extend(context.piece(token));
+        self.token_count += 1;
+        #[cfg(test)]
         self.tokens.push(token);
         if context.is_end_of_generation(token) {
             Some(LocalFinish::EndOfTurn)
         } else if cached.len() + 1 >= context.context_size() {
             Some(LocalFinish::ContextFull)
-        } else if self.tokens.len() >= max_tokens {
+        } else if self.token_count >= max_tokens {
             Some(LocalFinish::OutputLimit)
         } else {
             None
@@ -330,7 +321,10 @@ impl State {
             return Ok(self.reply.push(context, next, &self.cached, max_tokens));
         }
 
-        self.reply.drafted += draft.len();
+        #[cfg(test)]
+        {
+            self.reply.drafted += draft.len();
+        }
         let mut batch = Vec::with_capacity(draft.len() + 1);
         batch.push(self.sampled);
         batch.extend_from_slice(&draft);
@@ -350,7 +344,10 @@ impl State {
         if matched {
             sampled_tokens.push(sampler.sample(context.logits(draft.len())?));
         }
-        self.reply.accepted += sampled_tokens.len() - 1;
+        #[cfg(test)]
+        {
+            self.reply.accepted += sampled_tokens.len() - 1;
+        }
         self.cached.push(self.sampled);
         self.cached
             .extend_from_slice(&sampled_tokens[..sampled_tokens.len() - 1]);
@@ -375,7 +372,7 @@ impl State {
         // Room for the sampled token and one more, and the reply's last token sampled
         // after the draft.
         let room = context.context_size().saturating_sub(self.cached.len() + 2);
-        let remaining = max_tokens.saturating_sub(self.reply.tokens.len());
+        let remaining = max_tokens.saturating_sub(self.reply.token_count);
         let limit = if remaining > 0 {
             room.min(remaining - 1)
         } else {
@@ -410,7 +407,7 @@ impl State {
         draft_text: &[u8],
     ) -> Result<Vec<Token>, LocalDecodeError> {
         let tail_length = DRAFT_TAIL_TOKENS
-            .min(self.reply.tokens.len().max(1))
+            .min(self.reply.token_count.max(1))
             .min(self.cached.len() + 1);
         let mut tail = self.cached[self.cached.len() + 1 - tail_length..].to_vec();
         tail.push(self.sampled);

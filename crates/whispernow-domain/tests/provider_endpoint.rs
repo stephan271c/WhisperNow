@@ -1,4 +1,6 @@
-use whispernow_domain::{LlmProvider, ProviderEndpoint, UnknownLlmProvider};
+use whispernow_domain::{
+    LlmProvider, ProviderEndpoint, RemoteProvider, ShortcutModifier, UnknownLlmProvider,
+};
 
 #[test]
 fn provider_api_base_requires_a_valid_url_and_exact_loopback_host_for_http() {
@@ -73,4 +75,47 @@ fn the_base_drops_trailing_slashes_and_nothing_else() {
         let endpoint = ProviderEndpoint::parse(url).expect("a valid endpoint");
         assert_eq!(endpoint.base(), base, "{url}");
     }
+}
+
+#[test]
+fn modifier_names_round_trip_and_accept_their_aliases() {
+    for modifier in ShortcutModifier::ALL {
+        assert_eq!(modifier.as_str().parse(), Ok(modifier));
+    }
+    for (alias, modifier) in [
+        (" Control ", ShortcutModifier::Control),
+        ("SUPER", ShortcutModifier::Meta),
+        ("cmd", ShortcutModifier::Meta),
+    ] {
+        assert_eq!(alias.parse(), Ok(modifier), "{alias:?}");
+    }
+    assert!("hyper".parse::<ShortcutModifier>().is_err());
+}
+
+#[test]
+fn every_provider_but_a_custom_one_has_a_default_address_and_only_ollamas_is_local() {
+    for provider in LlmProvider::ALL {
+        let default = provider.default_endpoint();
+        assert_eq!(
+            default.is_none(),
+            matches!(provider, LlmProvider::Custom | LlmProvider::LocalCleanup),
+            "{provider:?}"
+        );
+        assert_eq!(
+            default.is_some_and(|endpoint| endpoint.is_on_this_computer()),
+            provider == LlmProvider::Ollama,
+            "{provider:?}"
+        );
+    }
+    let saved = ProviderEndpoint::parse("https://proxy.example/v1").expect("endpoint");
+    assert_eq!(
+        RemoteProvider::OpenAi(Some(saved.clone()))
+            .endpoint()
+            .expose_url(),
+        saved.expose_url()
+    );
+    assert_eq!(
+        RemoteProvider::OpenAi(None).endpoint().expose_url(),
+        "https://api.openai.com/v1"
+    );
 }

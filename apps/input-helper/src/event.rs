@@ -63,14 +63,14 @@ impl InputEvent {
     pub fn from_bytes(bytes: &[u8; Self::SIZE]) -> Self {
         // SAFETY: `input_event` is plain integers, valid for every bit pattern,
         // and `bytes` holds one; `read_unaligned` takes any alignment.
-        #[allow(unsafe_code, reason = "the kernel's event layout is libc's struct")]
+        #[expect(unsafe_code, reason = "the kernel's event layout is libc's struct")]
         Self(unsafe { std::ptr::read_unaligned(bytes.as_ptr().cast()) })
     }
 
     pub fn to_bytes(self) -> [u8; Self::SIZE] {
         // SAFETY: `input_event` has no padding, so every byte is initialized;
         // `transmute` checks that the sizes match.
-        #[allow(unsafe_code, reason = "the kernel's event layout is libc's struct")]
+        #[expect(unsafe_code, reason = "the kernel's event layout is libc's struct")]
         unsafe {
             std::mem::transmute(self.0)
         }

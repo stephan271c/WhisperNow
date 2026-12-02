@@ -52,28 +52,15 @@ impl SqliteHistoryRepository {
     /// non-fatal diagnostic, such as a malformed `history.json` that was moved aside rather
     /// than imported.
     pub fn open(paths: &AppPaths) -> Result<(Self, Option<AppError>), AppError> {
-        let open_error = |code: &str| {
-            tracing::warn!(code, "transcription history did not open");
-            AppError::new(
-                ErrorCategory::HistoryUnavailable,
-                "history_unavailable",
-                "Transcription history is unavailable",
-            )
-        };
         let database = paths.history_database_file();
         if let Some(parent) = database.parent() {
-            fs::create_dir_all(parent)
-                .inspect_err(open_cause)
-                .map_err(|_| open_error("history_open"))?;
+            fs::create_dir_all(parent).map_err(open_error("history_open"))?;
         }
-        let mut connection = Connection::open(&database)
-            .inspect_err(open_cause)
-            .map_err(|_| open_error("history_open"))?;
+        let mut connection = Connection::open(&database).map_err(open_error("history_open"))?;
         connection
             .execute_batch(SCHEMA)
-            .inspect_err(open_cause)
-            .map_err(|_| open_error("history_schema"))?;
-        let diagnostic = legacy::import_legacy(&mut connection, paths).map_err(open_error)?;
+            .map_err(open_error("history_schema"))?;
+        let diagnostic = legacy::import_legacy(&mut connection, paths)?;
         let audio_dir = paths.recordings_dir();
         remove_orphan_audio(&connection, &audio_dir);
         Ok((
@@ -384,7 +371,7 @@ fn write_wav(audio_dir: &Path, id: EntryId, samples: &[f32]) -> io::Result<()> {
     )
     .map_err(io::Error::other)?;
     for sample in samples {
-        #[allow(
+        #[expect(
             clippy::cast_possible_truncation,
             reason = "the clamped product is within the i16 range"
         )]
@@ -431,10 +418,6 @@ fn sql_u64(value: u64) -> i64 {
     i64::try_from(value).unwrap_or(i64::MAX)
 }
 
-fn open_cause(error: &impl fmt::Display) {
-    tracing::warn!(%error, "transcription history could not be opened");
-}
-
 /// Logs `error`, which must not carry row values: rusqlite messages name columns and
 /// statements, never the values bound to them.
 fn history_error<E: fmt::Display>(code: &'static str) -> impl FnOnce(E) -> AppError {
@@ -443,6 +426,18 @@ fn history_error<E: fmt::Display>(code: &'static str) -> impl FnOnce(E) -> AppEr
         AppError::new(
             ErrorCategory::General,
             code,
+            "Transcription history is unavailable",
+        )
+    }
+}
+
+/// Logs `error` and `code` under [`history_error`]'s contract; the history stays unavailable.
+fn open_error<E: fmt::Display>(code: &'static str) -> impl FnOnce(E) -> AppError {
+    move |error| {
+        tracing::warn!(code, %error, "transcription history did not open");
+        AppError::new(
+            ErrorCategory::HistoryUnavailable,
+            "history_unavailable",
             "Transcription history is unavailable",
         )
     }

@@ -178,7 +178,7 @@ struct Native {
 
 /// What input routes by and settings report, published after each native change.
 #[derive(Default)]
-struct Published {
+struct PublishedShortcuts {
     /// The recording shortcut, while it is registered.
     route: Option<RecordingBinding>,
     cancel: Option<ShortcutId>,
@@ -202,7 +202,7 @@ pub(crate) struct Shortcuts {
     native: Mutex<Native>,
     /// The shortcuts held down, so the platform's key repeat is not taken as new presses.
     pressed: Mutex<HashSet<ShortcutId>>,
-    published: Mutex<Published>,
+    published: Mutex<PublishedShortcuts>,
     dictation_active: AtomicBool,
     registrar: Arc<dyn ShortcutRegistrar>,
     enabled: LifecycleProbe,
@@ -222,10 +222,10 @@ impl Shortcuts {
         startup_failure: Option<ShortcutRegistrationError>,
     ) -> Self {
         Self {
-            published: Mutex::new(Published {
+            published: Mutex::new(PublishedShortcuts {
                 failure: startup_failure,
                 pending: recording.is_some(),
-                ..Published::default()
+                ..PublishedShortcuts::default()
             }),
             native: Mutex::new(Native {
                 recording,
@@ -263,7 +263,7 @@ impl Shortcuts {
         self.pressed.lock().expect("shortcut press lock poisoned")
     }
 
-    fn published(&self) -> MutexGuard<'_, Published> {
+    fn published(&self) -> MutexGuard<'_, PublishedShortcuts> {
         self.published
             .lock()
             .expect("shortcut routes lock poisoned")
@@ -357,7 +357,7 @@ impl Shortcuts {
             tracing::warn!(?error, "a shortcut could not be unregistered at shutdown");
         }
         native.cancel.sync(self.registrar.as_ref(), false, None);
-        *self.published() = Published::default();
+        *self.published() = PublishedShortcuts::default();
         self.pressed().clear();
         self.registrar.shutdown();
     }
@@ -382,17 +382,11 @@ impl Shortcuts {
     }
 
     /// Unregisters the shortcuts while the settings UI captures a new combination, so pressing
-    /// the current shortcut reaches the capture control instead of starting a recording.
-    pub(crate) fn suspend_for_capture(&self) -> Result<(), ShortcutRegistrationError> {
+    /// the current shortcut reaches the capture control instead of starting a recording. After
+    /// a capture they stay unregistered while dictation is disabled.
+    pub(crate) fn set_capturing(&self, capturing: bool) -> Result<(), ShortcutRegistrationError> {
         let mut native = self.native();
-        native.capturing = true;
-        self.sync_locked(&mut native, (self.enabled)())
-    }
-
-    /// Ends a capture suspension. Shortcuts stay unregistered while dictation is disabled.
-    pub(crate) fn resume_after_capture(&self) -> Result<(), ShortcutRegistrationError> {
-        let mut native = self.native();
-        native.capturing = false;
+        native.capturing = capturing;
         self.sync_locked(&mut native, (self.enabled)())
     }
 

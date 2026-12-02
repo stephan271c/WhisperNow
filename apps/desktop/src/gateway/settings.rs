@@ -111,28 +111,22 @@ impl Gateway {
     /// after; the backend runs the change's other side effects.
     pub(crate) async fn update_settings(
         &self,
-        mut change: SettingChange,
+        change: SettingChange,
     ) -> Result<SaveSettingsResponse, AppError> {
         let _native_settings = self.native_settings.lock().await;
-        let saved = self
-            .saved_settings("update_settings", Failure::Local)
-            .await?;
-        let swap = match &mut change {
-            SettingChange::RecordingShortcut { shortcut, mode } => {
-                self.register_shortcuts(&saved, shortcut, mode).await?
-            }
-            _ => ShortcutSwap::Unchanged,
-        };
         let swaps_cancel = matches!(change, SettingChange::CancelShortcut(_));
-        let saving = self
-            .run_command("update_settings", Failure::Local, move |backend| {
-                backend.update_settings(&change)
-            })
-            .await;
-        if saving.is_err() && swap == ShortcutSwap::Registered {
-            self.restore_shortcuts(&saved).await;
-        }
-        let mut response = saving?;
+        let (mut response, swap) = self
+            .save_registering_shortcut(
+                "update_settings",
+                Failure::Local,
+                change,
+                |change| match change {
+                    SettingChange::RecordingShortcut { shortcut, mode } => Some((shortcut, mode)),
+                    _ => None,
+                },
+                |backend, change| backend.update_settings(&change),
+            )
+            .await?;
         response.warnings.extend(swap.warning());
         if swaps_cancel {
             self.apply_cancel_shortcut(cancel_binding(&response.settings.settings))
@@ -146,31 +140,52 @@ impl Gateway {
 
     pub(super) async fn complete_setup(
         &self,
-        mut checkpoint: SetupCheckpoint,
+        checkpoint: SetupCheckpoint,
     ) -> Result<SaveSettingsResponse, AppError> {
         let _native_settings = self.native_settings.lock().await;
-        let saved = self
-            .saved_settings("complete_setup", Failure::Published)
-            .await?;
-        let swap = self
-            .register_shortcuts(
-                &saved,
-                &mut checkpoint.recording_shortcut,
-                &mut checkpoint.recording_mode,
+        let (view, swap) = self
+            .save_registering_shortcut(
+                "complete_setup",
+                Failure::Published,
+                checkpoint,
+                |checkpoint| {
+                    Some((
+                        &mut checkpoint.recording_shortcut,
+                        &mut checkpoint.recording_mode,
+                    ))
+                },
+                |backend, checkpoint| backend.complete_setup(&checkpoint),
             )
             .await?;
-        let completing = self
-            .run_command("complete_setup", Failure::Published, move |backend| {
-                backend.complete_setup(&checkpoint)
-            })
-            .await;
-        if completing.is_err() && swap == ShortcutSwap::Registered {
-            self.restore_shortcuts(&saved).await;
-        }
         Ok(SaveSettingsResponse {
-            settings: self.finish_view(completing?).await,
+            settings: self.finish_view(view).await,
             warnings: swap.warning().into_iter().collect(),
         })
+    }
+
+    /// Registers the recording shortcut `edit` chooses, if any, before `save` stores `edit`,
+    /// and registers the saved one again when the save fails after that registration. The
+    /// caller holds `native_settings` throughout.
+    async fn save_registering_shortcut<T: Send + 'static, R: Send + 'static>(
+        &self,
+        operation: &'static str,
+        failure: Failure,
+        mut edit: T,
+        chosen_shortcut: fn(&mut T) -> Option<(&mut Shortcut, &mut RecordingMode)>,
+        save: impl FnOnce(Arc<Backend>, T) -> Result<R, AppError> + Send + 'static,
+    ) -> Result<(R, ShortcutSwap), AppError> {
+        let saved = self.saved_settings(operation, failure).await?;
+        let swap = match chosen_shortcut(&mut edit) {
+            Some((shortcut, mode)) => self.register_shortcuts(&saved, shortcut, mode).await?,
+            None => ShortcutSwap::Unchanged,
+        };
+        let saving = self
+            .run_command(operation, failure, move |backend| save(backend, edit))
+            .await;
+        if saving.is_err() && swap == ShortcutSwap::Registered {
+            self.restore_shortcuts(&saved).await;
+        }
+        Ok((saving?, swap))
     }
 
     async fn saved_settings(
@@ -218,14 +233,7 @@ impl Gateway {
     pub(crate) async fn set_shortcut_capture(&self, capturing: bool) -> Result<(), AppError> {
         let _native_settings = self.native_settings.lock().await;
         let shortcuts = Arc::clone(&self.shortcuts);
-        let capture_result = run_blocking(move || {
-            if capturing {
-                shortcuts.suspend_for_capture()
-            } else {
-                shortcuts.resume_after_capture()
-            }
-        })
-        .await?;
+        let capture_result = run_blocking(move || shortcuts.set_capturing(capturing)).await?;
         if let Err(error) = capture_result {
             let error = AppError::from(error);
             // Shortcuts that cannot come back after a capture stay off.

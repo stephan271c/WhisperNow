@@ -7,14 +7,9 @@ use serde::Deserialize;
 use whispernow_core::llm::LlmError;
 use whispernow_domain::{ApiKey, RemoteProvider};
 
-use super::{
-    OPENAI_BASE_URL, OPENROUTER_BASE_URL, base_url, http_client, ollama_root, required_key,
-    status_error,
-};
+use super::{http_client, ollama_root, request_key, status_error};
 
 const LIST_TIMEOUT: Duration = Duration::from_secs(20);
-const ANTHROPIC_BASE_URL: &str = "https://api.anthropic.com";
-const GEMINI_BASE_URL: &str = "https://generativelanguage.googleapis.com";
 
 #[derive(Deserialize)]
 struct IdList {
@@ -56,51 +51,43 @@ pub async fn list_models(
     api_key: Option<&ApiKey>,
 ) -> Result<Vec<String>, LlmError> {
     let http = http_client()?;
-    let optional_bearer = |request: reqwest::RequestBuilder| match api_key {
-        Some(key) => request.bearer_auth(key.expose_secret()),
+    // OpenRouter lists its models without a key.
+    let key = if let RemoteProvider::OpenRouter(_) = provider {
+        api_key.map(ApiKey::expose_secret)
+    } else {
+        request_key(provider.provider(), api_key)?
+    };
+    let with_bearer = |request: reqwest::RequestBuilder| match key {
+        Some(key) => request.bearer_auth(key),
         None => request,
     };
+    let endpoint = provider.endpoint();
+    let base = endpoint.base();
     let mut models = match provider {
-        RemoteProvider::OpenAi(endpoint) => {
-            let base = base_url(endpoint.as_ref(), OPENAI_BASE_URL);
-            let request = http
-                .get(format!("{base}/models"))
-                .bearer_auth(required_key(api_key)?);
-            ids(fetch::<IdList>(request).await?)
-        }
-        // OpenRouter lists its models without a key.
-        RemoteProvider::OpenRouter(endpoint) => {
-            let base = base_url(endpoint.as_ref(), OPENROUTER_BASE_URL);
+        RemoteProvider::OpenAi(_) | RemoteProvider::OpenRouter(_) | RemoteProvider::Custom(_) => {
             let request = http.get(format!("{base}/models"));
-            ids(fetch::<IdList>(optional_bearer(request)).await?)
+            ids(fetch::<IdList>(with_bearer(request)).await?)
         }
-        RemoteProvider::Custom(endpoint) => {
-            let request = http.get(format!("{}/models", endpoint.base()));
-            ids(fetch::<IdList>(optional_bearer(request)).await?)
-        }
-        RemoteProvider::Ollama(endpoint) => {
-            let root = ollama_root(endpoint.as_ref());
-            let request = http.get(format!("{root}/api/tags"));
-            fetch::<OllamaTags>(optional_bearer(request))
+        RemoteProvider::Ollama(_) => {
+            let request = http.get(format!("{}/api/tags", ollama_root(base)));
+            fetch::<OllamaTags>(with_bearer(request))
                 .await?
                 .models
                 .into_iter()
                 .map(|tag| tag.name)
                 .collect()
         }
-        RemoteProvider::Anthropic(endpoint) => {
-            let base = normalize_base_url(base_url(endpoint.as_ref(), ANTHROPIC_BASE_URL));
+        RemoteProvider::Anthropic(_) => {
             let request = http
-                .get(format!("{base}/v1/models?limit=1000"))
-                .header("x-api-key", required_key(api_key)?)
+                .get(format!("{}/v1/models?limit=1000", normalize_base_url(base)))
+                .header("x-api-key", key.unwrap_or_default())
                 .header("anthropic-version", ANTHROPIC_VERSION_LATEST);
             ids(fetch::<IdList>(request).await?)
         }
-        RemoteProvider::Gemini(endpoint) => {
-            let base = base_url(endpoint.as_ref(), GEMINI_BASE_URL);
+        RemoteProvider::Gemini(_) => {
             let request = http
                 .get(format!("{base}/v1beta/models?pageSize=1000"))
-                .header("x-goog-api-key", required_key(api_key)?);
+                .header("x-goog-api-key", key.unwrap_or_default());
             fetch::<GeminiModels>(request)
                 .await?
                 .models

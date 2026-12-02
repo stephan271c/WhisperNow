@@ -19,8 +19,15 @@ pub enum LlmProvider {
     Custom,
 }
 
+/// Whether a provider's requests carry the saved API key.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ApiKeyUse {
+    Required,
+    Optional,
+    Unused,
+}
+
 impl LlmProvider {
-    /// Every provider, in the order the settings list them.
     pub const ALL: [Self; 7] = [
         Self::OpenAi,
         Self::Anthropic,
@@ -41,6 +48,33 @@ impl LlmProvider {
             Self::LocalCleanup => "local_cleanup",
             Self::Gemini => "gemini",
             Self::Custom => "other",
+        }
+    }
+
+    /// Names that also read as a provider, besides each one's [`Self::as_str`].
+    const ALIASES: [(&'static str, Self); 1] = [("google", Self::Gemini)];
+
+    /// The address requests go to when the settings name none: `None` for a custom provider,
+    /// which must name one, and for the app's own cleanup model.
+    #[must_use]
+    pub fn default_endpoint(self) -> Option<ProviderEndpoint> {
+        let url = match self {
+            Self::OpenAi => "https://api.openai.com/v1",
+            Self::Anthropic => "https://api.anthropic.com",
+            Self::OpenRouter => "https://openrouter.ai/api/v1",
+            Self::Ollama => "http://localhost:11434",
+            Self::Gemini => "https://generativelanguage.googleapis.com",
+            Self::LocalCleanup | Self::Custom => return None,
+        };
+        Some(ProviderEndpoint::parse(url).expect("default endpoints are valid"))
+    }
+
+    #[must_use]
+    pub const fn api_key_use(self) -> ApiKeyUse {
+        match self {
+            Self::OpenAi | Self::Anthropic | Self::OpenRouter | Self::Gemini => ApiKeyUse::Required,
+            Self::Custom => ApiKeyUse::Optional,
+            Self::Ollama | Self::LocalCleanup => ApiKeyUse::Unused,
         }
     }
 
@@ -66,16 +100,14 @@ impl FromStr for LlmProvider {
     type Err = UnknownLlmProvider;
 
     fn from_str(value: &str) -> Result<Self, UnknownLlmProvider> {
-        match value.trim().to_ascii_lowercase().as_str() {
-            "openai" => Ok(Self::OpenAi),
-            "anthropic" => Ok(Self::Anthropic),
-            "gemini" | "google" => Ok(Self::Gemini),
-            "ollama" => Ok(Self::Ollama),
-            "local_cleanup" => Ok(Self::LocalCleanup),
-            "openrouter" => Ok(Self::OpenRouter),
-            "other" => Ok(Self::Custom),
-            _ => Err(UnknownLlmProvider),
-        }
+        let value = value.trim();
+        Self::ALL
+            .into_iter()
+            .map(|provider| (provider.as_str(), provider))
+            .chain(Self::ALIASES)
+            .find(|(name, _)| name.eq_ignore_ascii_case(value))
+            .map(|(_, provider)| provider)
+            .ok_or(UnknownLlmProvider)
     }
 }
 

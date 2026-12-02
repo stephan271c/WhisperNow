@@ -1,6 +1,6 @@
 use dioxus::prelude::*;
 use whispernow_domain::{
-    ApiKey, LlmProvider, ModelAvailability, ModelFamily, ModelId, ProviderEndpoint,
+    ApiKey, ApiKeyUse, LlmProvider, ModelAvailability, ModelFamily, ModelId, ProviderEndpoint,
     ProviderSettings, SettingChange,
 };
 
@@ -188,7 +188,7 @@ fn ProviderRows(
     };
     rsx! {
         AutosaveRow { id: "provider-endpoint", title: "API endpoint",
-            description: (provider != LlmProvider::Custom).then(|| "Leave empty for the default address.".to_owned()),
+            description: provider.default_endpoint().is_some().then(|| "Leave empty for the default address.".to_owned()),
             setting: SettingKey::ProviderEndpoint,
             DraftText { value: provider_settings.api_base.as_ref().map_or_default(ProviderEndpoint::expose_url).to_owned(),
                 disabled,
@@ -207,7 +207,7 @@ fn ProviderRows(
                 },
             }
         }
-        if provider != LlmProvider::Ollama {
+        if provider.api_key_use() != ApiKeyUse::Unused {
             SettingRow { id: "provider-credential", title: "API key",
                 description: "Stored in the system keychain.",
                 div { class: "stacked-control",

@@ -19,7 +19,7 @@ use rig_core::{
 };
 use rig_reqwest::ReqwestClient;
 use whispernow_core::llm::{LlmError, LlmFinishReason, LlmPrompt, LlmResponse};
-use whispernow_domain::{ApiKey, ProviderEndpoint, RemoteCleanupTarget, RemoteProvider};
+use whispernow_domain::{ApiKey, ApiKeyUse, LlmProvider, RemoteCleanupTarget, RemoteProvider};
 
 mod model_list;
 #[cfg(test)]
@@ -32,60 +32,51 @@ const HTTP_CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// knows; any other model gets this, the smallest maximum among current Claude models.
 const ANTHROPIC_FALLBACK_MAX_TOKENS: u64 = 64_000;
 
-const OPENAI_BASE_URL: &str = "https://api.openai.com/v1";
-const OPENROUTER_BASE_URL: &str = "https://openrouter.ai/api/v1";
-const OLLAMA_ROOT: &str = "http://localhost:11434";
-
 pub async fn complete(
     target: RemoteCleanupTarget,
     api_key: Option<ApiKey>,
     prompt: LlmPrompt,
 ) -> Result<LlmResponse, LlmError> {
     let http = ReqwestClient::from(http_client()?);
-    let key = api_key.as_ref();
+    let key = request_key(target.provider.provider(), api_key.as_ref())?
+        .unwrap_or_default()
+        .to_owned();
+    let endpoint = target.provider.endpoint();
+    let base = endpoint.base();
     let model = target.model;
     let model = match &target.provider {
-        RemoteProvider::Anthropic(endpoint) => {
-            let mut config = AnthropicConfig::new(required_key(key)?);
-            if let Some(endpoint) = endpoint {
-                config = config.with_base_url(endpoint.base());
-            }
-            let mut model = config.connect(http).completion(model);
+        RemoteProvider::Anthropic(_) => {
+            let mut model = AnthropicConfig::new(key)
+                .with_base_url(base)
+                .connect(http)
+                .completion(model);
             model
                 .wire
                 .default_max_tokens
                 .get_or_insert(ANTHROPIC_FALLBACK_MAX_TOKENS);
             model.erase()
         }
-        RemoteProvider::Gemini(endpoint) => {
-            let mut config = GeminiConfig::new(required_key(key)?);
-            if let Some(endpoint) = endpoint {
-                config = config.with_base_url(endpoint.base());
-            }
-            config.connect(http).completion(model).erase()
+        RemoteProvider::Gemini(_) => GeminiConfig::new(key)
+            .with_base_url(base)
+            .connect(http)
+            .completion(model)
+            .erase(),
+        RemoteProvider::OpenAi(_) => {
+            chat_completions(OpenAIConfig::with_key(&OPENAI, key), base, http, model)
         }
-        RemoteProvider::OpenAi(endpoint) => chat_completions(
-            OpenAIConfig::with_key(&OPENAI, required_key(key)?),
-            base_url(endpoint.as_ref(), OPENAI_BASE_URL),
+        RemoteProvider::OpenRouter(_) => {
+            chat_completions(OpenAIConfig::with_key(&OPENROUTER, key), base, http, model)
+        }
+        RemoteProvider::Ollama(_) => chat_completions(
+            OpenAIConfig::with_key(&OLLAMA, key),
+            &format!("{}/v1", ollama_root(base)),
             http,
             model,
         ),
-        RemoteProvider::OpenRouter(endpoint) => chat_completions(
-            OpenAIConfig::with_key(&OPENROUTER, required_key(key)?),
-            base_url(endpoint.as_ref(), OPENROUTER_BASE_URL),
-            http,
-            model,
-        ),
-        RemoteProvider::Ollama(endpoint) => chat_completions(
-            OpenAIConfig::with_key(&OLLAMA, optional_key(key)),
-            &format!("{}/v1", ollama_root(endpoint.as_ref())),
-            http,
-            model,
-        ),
-        RemoteProvider::Custom(endpoint) => {
-            let mut config = OpenAIConfig::with_key(&OPENAI, optional_key(key));
+        RemoteProvider::Custom(_) => {
+            let mut config = OpenAIConfig::with_key(&OPENAI, key);
             config.auth = Auth::OptionalBearer;
-            chat_completions(config, endpoint.base(), http, model)
+            chat_completions(config, base, http, model)
         }
     };
     stream_model(&model, &prompt).await
@@ -119,25 +110,20 @@ fn http_client() -> Result<reqwest::Client, LlmError> {
         .map_err(|_| LlmError::InvalidRequest)
 }
 
-fn base_url<'a>(endpoint: Option<&'a ProviderEndpoint>, default: &'a str) -> &'a str {
-    endpoint.map_or(default, ProviderEndpoint::base)
-}
-
 /// The Ollama server's root. It serves the `OpenAI` protocol under `/v1` and its own API under
 /// `/api`, so an endpoint given with or without `/v1` names the same server.
-fn ollama_root(endpoint: Option<&ProviderEndpoint>) -> &str {
-    let base = base_url(endpoint, OLLAMA_ROOT);
+fn ollama_root(base: &str) -> &str {
     base.strip_suffix("/v1").unwrap_or(base)
 }
 
-fn required_key(key: Option<&ApiKey>) -> Result<String, LlmError> {
-    key.map(|key| key.expose_secret().to_owned())
-        .ok_or(LlmError::Authentication)
-}
-
-/// For the providers that also run without a key.
-fn optional_key(key: Option<&ApiKey>) -> String {
-    key.map_or_else(String::new, |key| key.expose_secret().to_owned())
+/// The key `provider`'s requests send: none for a provider that takes none, and an
+/// authentication error when it requires one and none is saved.
+fn request_key(provider: LlmProvider, key: Option<&ApiKey>) -> Result<Option<&str>, LlmError> {
+    match (provider.api_key_use(), key) {
+        (ApiKeyUse::Unused, _) => Ok(None),
+        (ApiKeyUse::Required, None) => Err(LlmError::Authentication),
+        (ApiKeyUse::Required | ApiKeyUse::Optional, key) => Ok(key.map(ApiKey::expose_secret)),
+    }
 }
 
 fn finish_reason(reason: Option<&FinishReason>) -> LlmFinishReason {
@@ -218,8 +204,8 @@ fn names_missing_model(error: &ProviderError) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        ANTHROPIC_FALLBACK_MAX_TOKENS, OLLAMA_ROOT, OPENROUTER_BASE_URL, base_url, complete,
-        finish_reason, map_error, ollama_root, required_key, status_error,
+        ANTHROPIC_FALLBACK_MAX_TOKENS, complete, finish_reason, map_error, ollama_root,
+        request_key, status_error,
         test_server::{serve_keep_alive, serve_once},
     };
     use std::{net::TcpListener, time::Duration};
@@ -229,7 +215,9 @@ mod tests {
     use whispernow_core::llm::{
         LlmError, LlmFinishReason, LlmPrompt, LlmResponse, build_cleanup_prompt,
     };
-    use whispernow_domain::{ApiKey, ProviderEndpoint, RemoteCleanupTarget, RemoteProvider};
+    use whispernow_domain::{
+        ApiKey, LlmProvider, ProviderEndpoint, RemoteCleanupTarget, RemoteProvider,
+    };
 
     fn request(
         provider: RemoteProvider,
@@ -246,10 +234,22 @@ mod tests {
     }
 
     #[test]
-    fn remote_providers_require_a_key() {
-        assert_eq!(required_key(None), Err(LlmError::Authentication));
+    fn a_request_sends_a_key_only_to_a_provider_that_takes_one() {
         let key = ApiKey::new("token").expect("a key");
-        assert_eq!(required_key(Some(&key)), Ok("token".to_owned()));
+        assert_eq!(
+            request_key(LlmProvider::OpenAi, None),
+            Err(LlmError::Authentication)
+        );
+        assert_eq!(
+            request_key(LlmProvider::OpenAi, Some(&key)),
+            Ok(Some("token"))
+        );
+        assert_eq!(request_key(LlmProvider::Custom, None), Ok(None));
+        assert_eq!(
+            request_key(LlmProvider::Custom, Some(&key)),
+            Ok(Some("token"))
+        );
+        assert_eq!(request_key(LlmProvider::Ollama, Some(&key)), Ok(None));
     }
 
     #[test]
@@ -297,18 +297,11 @@ mod tests {
     }
 
     #[test]
-    fn a_provider_uses_the_override_or_its_default() {
-        assert_eq!(base_url(None, OPENROUTER_BASE_URL), OPENROUTER_BASE_URL);
-        let endpoint = ProviderEndpoint::parse("http://127.0.0.1:11434/v1/").expect("endpoint");
-        assert_eq!(
-            base_url(Some(&endpoint), OPENROUTER_BASE_URL),
-            "http://127.0.0.1:11434/v1"
-        );
-    }
-
-    #[test]
     fn an_ollama_endpoint_names_its_server_root_with_or_without_v1() {
-        assert_eq!(ollama_root(None), OLLAMA_ROOT);
+        assert_eq!(
+            ollama_root(RemoteProvider::Ollama(None).endpoint().base()),
+            "http://localhost:11434"
+        );
         for (endpoint, root) in [
             ("http://127.0.0.1:11434", "http://127.0.0.1:11434"),
             ("http://127.0.0.1:11434/v1/", "http://127.0.0.1:11434"),
@@ -321,8 +314,9 @@ mod tests {
                 "https://proxy.example/ollama",
             ),
         ] {
-            let endpoint = ProviderEndpoint::parse(endpoint).expect("endpoint");
-            assert_eq!(ollama_root(Some(&endpoint)), root);
+            let provider =
+                RemoteProvider::Ollama(Some(ProviderEndpoint::parse(endpoint).expect("endpoint")));
+            assert_eq!(ollama_root(provider.endpoint().base()), root);
         }
     }
 

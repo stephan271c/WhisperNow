@@ -2,7 +2,7 @@
 //!
 //! Only its public C API is used. The libraries are loaded from one directory, once per
 //! process, and stay loaded: ggml's backends do not support being unloaded.
-#![allow(unsafe_code, reason = "llama.cpp is called through FFI")]
+#![expect(unsafe_code, reason = "llama.cpp is called through FFI")]
 
 mod ffi;
 

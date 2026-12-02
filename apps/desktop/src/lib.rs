@@ -100,7 +100,7 @@ pub fn run() {
     let nvidia = webkitgtk::nvidia_renders_windows();
     if nvidia && std::env::var_os(webkitgtk::DMABUF_RENDERER_SWITCH).is_none() {
         // SAFETY: nothing has started a thread yet, so nothing else reads the environment.
-        #[allow(unsafe_code, reason = "set_var races with other threads")]
+        #[expect(unsafe_code, reason = "set_var races with other threads")]
         unsafe {
             std::env::set_var(webkitgtk::DMABUF_RENDERER_SWITCH, "1");
         }
@@ -138,7 +138,7 @@ pub fn run() {
             move |app, _args, _cwd| {
                 let activate = callback_activation.request_activation(|| {
                     app.try_state::<Gateway>()
-                        .map(|state| state.backend.state.snapshot().phase)
+                        .map(|state| state.backend.state.lock().phase.clone())
                 });
                 if activate {
                     show_settings_window(app);
@@ -267,9 +267,8 @@ fn setup(app: &mut tauri::App, startup: Startup) -> Result<(), Box<dyn std::erro
         updater::spawn_periodic_checks(update_controller);
     }
     // A second launch during setup asked for the window before there was a state.
-    if activation
-        .release_deferred_activation(&app.state::<Gateway>().backend.state.snapshot().phase)
-    {
+    let phase = app.state::<Gateway>().backend.state.lock().phase.clone();
+    if activation.release_deferred_activation(&phase) {
         show_settings_window(app.handle());
     }
     forward_events(app.handle().clone(), overlay, event_receiver)?;
@@ -571,12 +570,7 @@ fn restore_settings_geometry(app: &tauri::App, geometry: WindowGeometry) {
     let Some(window) = app.get_webview_window(SETTINGS_WINDOW) else {
         return;
     };
-    let monitors: Vec<_> = window
-        .available_monitors()
-        .unwrap_or_default()
-        .iter()
-        .map(overlay::monitor_area)
-        .collect();
+    let monitors = overlay::monitor_areas(app.handle());
     if monitors.is_empty() {
         return;
     }

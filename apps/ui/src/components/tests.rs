@@ -583,9 +583,14 @@ pub(super) fn model(id: &str, name: &str, availability: ModelAvailability) -> Mo
 fn configured() -> ManagementState {
     let mut settings = editable_settings();
     settings.cleanup_enabled = true;
-    settings
-        .provider_settings_mut(LlmProvider::OpenAi)
-        .saved_models = vec!["gpt-5".to_owned(), "gpt-5-mini".to_owned()];
+    settings.llm_provider_settings.insert(
+        LlmProvider::OpenAi,
+        ProviderSettings {
+            model: Some("gpt-5".to_owned()),
+            api_base: None,
+            saved_models: vec!["gpt-5".to_owned(), "gpt-5-mini".to_owned()],
+        },
+    );
     settings.vocabulary_replacements = vec![
         VocabularyReplacement::new("teh", "the"),
         VocabularyReplacement::new("whisper now", "WhisperNow"),
@@ -1069,9 +1074,13 @@ fn a_blank_model_name_is_refused_by_the_desktop_beside_the_picker() {
 fn saved_models_without_an_active_one_ask_for_a_choice() {
     let mut management = configured();
     let mut settings = management.shown_settings().cloned().expect("loaded");
-    let openai = settings.provider_settings_mut(LlmProvider::OpenAi);
-    openai.model = None;
-    openai.saved_models = vec!["gpt-5-mini".to_owned()];
+    settings.llm_provider_settings.insert(
+        LlmProvider::OpenAi,
+        ProviderSettings {
+            saved_models: vec!["gpt-5-mini".to_owned()],
+            ..ProviderSettings::default()
+        },
+    );
     management.install_settings(SettingsView::new(&settings));
     let mut page = shell(snapshot(Phase::Idle), management);
     open(&mut page, &["nav-settings", "nav-settings-ai-cleanup"]);
@@ -1335,7 +1344,9 @@ fn an_incomplete_provider_saves_with_a_warning_and_adding_a_model_repairs_it() {
     let mut management = configured();
     let mut settings = management.shown_settings().cloned().expect("loaded");
     settings.cleanup_enabled = true;
-    *settings.provider_settings_mut(LlmProvider::Anthropic) = ProviderSettings::default();
+    settings
+        .llm_provider_settings
+        .insert(LlmProvider::Anthropic, ProviderSettings::default());
     management.install_settings(SettingsView::new(&settings));
     let mut page = shell(snapshot(Phase::Idle), management);
     open(&mut page, &["nav-settings", "nav-settings-ai-cleanup"]);
@@ -1375,9 +1386,12 @@ fn standing_settings_warnings_and_save_warnings_are_shown_together() {
     let mut settings = management.shown_settings().cloned().expect("loaded");
     settings.cleanup_enabled = true;
     settings.llm_provider = LlmProvider::Anthropic;
-    settings
-        .provider_settings_mut(LlmProvider::Anthropic)
-        .choose_model("claude-initial".to_owned());
+    SettingChange::ChooseProviderModel {
+        provider: LlmProvider::Anthropic,
+        model: "claude-initial".to_owned(),
+    }
+    .apply(&mut settings)
+    .expect("choose a provider model");
     management.install_settings(SettingsView::new(&settings));
     let mut page = shell(snapshot(Phase::Idle), management);
     open(&mut page, &["nav-settings", "nav-settings-ai-cleanup"]);

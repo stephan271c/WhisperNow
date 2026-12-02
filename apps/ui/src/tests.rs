@@ -5,7 +5,9 @@ use whispernow_domain::ipc::{
     UpdateState,
 };
 use whispernow_domain::{AppError, ErrorCategory, HistoryPage, ThemePreference};
-use whispernow_domain::{LlmProvider, Settings, Shortcut, ShortcutKey, ShortcutModifier};
+use whispernow_domain::{
+    LlmProvider, SettingChange, Settings, Shortcut, ShortcutKey, ShortcutModifier,
+};
 
 use crate::client::fake;
 use crate::components::{AppShell, cleanup_destination};
@@ -41,12 +43,21 @@ fn cleanup_to(provider: LlmProvider, api_base: Option<&str>) -> Settings {
     let mut settings = editable_settings();
     settings.llm_provider = provider;
     settings.cleanup_enabled = true;
-    settings
-        .provider_settings_mut(provider)
-        .choose_model("cleanup-test".to_owned());
-    settings.provider_settings_mut(provider).api_base = api_base.map(|api_base| {
-        whispernow_domain::ProviderEndpoint::parse(api_base).expect("a safe endpoint")
-    });
+    let changes = [
+        SettingChange::ChooseProviderModel {
+            provider,
+            model: "cleanup-test".to_owned(),
+        },
+        SettingChange::ProviderEndpoint {
+            provider,
+            api_base: api_base.map(|api_base| {
+                whispernow_domain::ProviderEndpoint::parse(api_base).expect("a safe endpoint")
+            }),
+        },
+    ];
+    for change in changes {
+        change.apply(&mut settings).expect("configure the provider");
+    }
     settings
 }
 

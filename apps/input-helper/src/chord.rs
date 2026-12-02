@@ -6,7 +6,7 @@ use std::{
 };
 
 use crate::{
-    codes::{COMMAND_MODIFIERS, MAX_KEY_CODE},
+    codes::{COMMAND_MODIFIERS, KEY_MAX},
     event::KeyValue,
 };
 
@@ -36,7 +36,7 @@ impl FromStr for Chord {
                     .collect::<Result<Vec<_>, _>>()?;
                 let valid = !codes.is_empty()
                     && codes.len() <= MAX_ALTERNATIVES
-                    && codes.iter().all(|code| (1..=MAX_KEY_CODE).contains(code));
+                    && codes.iter().all(|code| (1..=KEY_MAX).contains(code));
                 valid.then_some(codes).ok_or_else(invalid)
             })
             .collect::<Result<Vec<_>, _>>()?;

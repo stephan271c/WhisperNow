@@ -46,12 +46,7 @@ fn place_and_show(window: &tauri::WebviewWindow) {
         .ok()
         .flatten()
         .map(|monitor| monitor_area(&monitor).bounds);
-    let mut monitors: Vec<MonitorArea> = app
-        .available_monitors()
-        .unwrap_or_default()
-        .iter()
-        .map(monitor_area)
-        .collect();
+    let mut monitors = monitor_areas(app);
     // The primary monitor is the fallback when the cursor position is unknown.
     monitors.sort_by_key(|monitor| Some(monitor.bounds) != primary);
     let cursor = app
@@ -78,7 +73,16 @@ fn place_and_show(window: &tauri::WebviewWindow) {
     }
 }
 
-pub(crate) fn monitor_area(monitor: &tauri::window::Monitor) -> MonitorArea {
+pub(crate) fn monitor_areas(app: &tauri::AppHandle) -> Vec<MonitorArea> {
+    app.available_monitors()
+        .inspect_err(|error| tracing::warn!(%error, "the monitors could not be listed"))
+        .unwrap_or_default()
+        .iter()
+        .map(monitor_area)
+        .collect()
+}
+
+fn monitor_area(monitor: &tauri::window::Monitor) -> MonitorArea {
     let work_area = monitor.work_area();
     MonitorArea {
         bounds: WindowGeometry {

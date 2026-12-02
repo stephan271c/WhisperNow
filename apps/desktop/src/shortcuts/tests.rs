@@ -110,9 +110,9 @@ fn cancel_shortcut_stays_unregistered_while_paused_capturing_or_behind_a_portal(
     shortcuts.sync_lifecycle().expect("resume");
     assert!(registrar.holds(&cancel));
 
-    shortcuts.suspend_for_capture().expect("capture");
+    shortcuts.set_capturing(true).expect("capture");
     assert!(!registrar.holds(&cancel));
-    shortcuts.resume_after_capture().expect("end capture");
+    shortcuts.set_capturing(false).expect("end capture");
     assert!(registrar.holds(&cancel));
 
     shortcuts.set_cancel_binding(None);
@@ -427,7 +427,7 @@ fn capture_suspension_ignores_presses_and_forgets_held_keys() {
         Some(ShortcutAction::Pressed(RecordingTrigger::Hold))
     );
 
-    shortcuts.suspend_for_capture().expect("suspend");
+    shortcuts.set_capturing(true).expect("suspend");
     assert!(registrar.registered().is_empty());
     assert_eq!(shortcuts.input(hold, KeyTransition::Pressed), None);
     assert!(shortcuts.registration_active());
@@ -439,7 +439,7 @@ fn capture_suspension_ignores_presses_and_forgets_held_keys() {
     shortcuts.sync_lifecycle().expect("resume");
     assert!(registrar.registered().is_empty());
 
-    shortcuts.resume_after_capture().expect("resume");
+    shortcuts.set_capturing(false).expect("resume");
     assert!(!registrar.registered().is_empty());
     shortcuts.input(hold, KeyTransition::Released);
     assert_eq!(
@@ -591,12 +591,10 @@ fn native_registration_never_runs_under_the_input_locks() {
     running.store(true, Ordering::SeqCst);
     shortcuts.sync_lifecycle().expect("resume");
     native_step("resume");
-    shortcuts
-        .suspend_for_capture()
-        .expect("suspend for capture");
+    shortcuts.set_capturing(true).expect("suspend for capture");
     native_step("capture suspension");
     shortcuts
-        .resume_after_capture()
+        .set_capturing(false)
         .expect("resume after capture");
     native_step("capture resumption");
     shortcuts.shutdown();

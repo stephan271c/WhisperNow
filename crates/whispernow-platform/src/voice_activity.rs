@@ -7,10 +7,12 @@ use whispernow_core::{
     workflow::{AlwaysSpeech, FRAME_SAMPLES, VoiceActivity},
 };
 
+use crate::asr::sherpa_path;
+
 /// Filename of the pinned Silero VAD v4 runtime asset. Release tooling checks its digest.
 const SILERO_VAD_MODEL_FILE: &str = "silero_vad.onnx";
 
-#[allow(
+#[expect(
     clippy::cast_possible_truncation,
     clippy::cast_possible_wrap,
     reason = "the segmenter's frame is 512 samples"
@@ -54,10 +56,7 @@ struct SileroVoiceActivity {
 
 impl SileroVoiceActivity {
     fn new(model_path: &Path) -> Result<Self, SileroVadError> {
-        let model_path = model_path
-            .to_str()
-            .filter(|path| !path.as_bytes().contains(&0))
-            .ok_or(SileroVadError::InvalidModelPath)?;
+        let model_path = sherpa_path(model_path).ok_or(SileroVadError::InvalidModelPath)?;
         let config = VadModelConfig {
             silero_vad: SileroVadModelConfig {
                 model: Some(model_path.to_owned()),

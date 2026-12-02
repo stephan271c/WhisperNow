@@ -68,7 +68,7 @@ impl CaptureStream for Stream {
 
 pub(super) struct OpenedCapture {
     pub stream: Box<dyn CaptureStream>,
-    pub resolved_device_id: String,
+    pub resolved_device_id: DeviceId,
     pub sample_rate_hz: u32,
     pub channels: NonZeroUsize,
     pub recycle: SyncSender<Vec<f32>>,
@@ -85,7 +85,7 @@ pub(super) trait CaptureBackend: Send + Sync + 'static {
         chunks: SyncSender<Vec<f32>>,
     ) -> Result<OpenedCapture, AudioInputError>;
 
-    fn current_default_id(&self) -> Result<Option<String>, AudioInputError>;
+    fn current_default_id(&self) -> Result<Option<DeviceId>, AudioInputError>;
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -124,8 +124,7 @@ impl CaptureBackend for CpalBackend {
         let device = resolve_device(&host, device)?;
         let resolved_device_id = device
             .id()
-            .map_err(|error| map_device_error(&error, "resolve input device ID"))?
-            .to_string();
+            .map_err(|error| map_device_error(&error, "resolve input device ID"))?;
         let supported = device
             .supported_input_configs()
             .map_err(|error| map_device_error(&error, "query input configurations"))?
@@ -173,13 +172,12 @@ impl CaptureBackend for CpalBackend {
         })
     }
 
-    fn current_default_id(&self) -> Result<Option<String>, AudioInputError> {
+    fn current_default_id(&self) -> Result<Option<DeviceId>, AudioInputError> {
         cpal::default_host()
             .default_input_device()
             .map(|device| {
                 device
                     .id()
-                    .map(|id| id.to_string())
                     .map_err(|error| map_device_error(&error, "resolve default input device"))
             })
             .transpose()

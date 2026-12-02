@@ -168,7 +168,7 @@ impl ProviderSettings {
         self.saved_models = saved_models;
     }
 
-    pub fn choose_model(&mut self, model: String) {
+    pub(crate) fn choose_model(&mut self, model: String) {
         if !self.saved_models.contains(&model) {
             self.saved_models.push(model.clone());
         }
@@ -176,7 +176,7 @@ impl ProviderSettings {
     }
 
     /// Forgets the saved model `removed`; if it was active, the first saved model takes over.
-    pub fn remove_model(&mut self, removed: &str) {
+    pub(crate) fn remove_model(&mut self, removed: &str) {
         self.saved_models.retain(|saved| saved != removed);
         if self.model.as_deref() == Some(removed) {
             self.model = self.saved_models.first().cloned();
@@ -216,7 +216,10 @@ pub struct WindowGeometry {
 
 /// Missing fields load as their defaults and unknown ones are ignored, so a file written by
 /// another version still loads.
-#[allow(clippy::struct_excessive_bools)]
+#[expect(
+    clippy::struct_excessive_bools,
+    reason = "each flag is an independent saved choice"
+)]
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(default)]
 pub struct Settings {
@@ -332,7 +335,7 @@ impl Settings {
             .unwrap_or(&DEFAULT_PROVIDER_SETTINGS)
     }
 
-    pub fn provider_settings_mut(&mut self, provider: LlmProvider) -> &mut ProviderSettings {
+    pub(crate) fn provider_settings_mut(&mut self, provider: LlmProvider) -> &mut ProviderSettings {
         self.llm_provider_settings.entry(provider).or_default()
     }
 

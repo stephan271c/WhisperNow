@@ -43,7 +43,7 @@ pub(crate) const fn nvidia_renders_windows() -> bool {
 pub(crate) fn wipes_transparent_windows() -> bool {
     let switched_off = |name| std::env::var_os(name).is_some_and(|value| value != "0");
     // SAFETY: the version getters take no arguments and return constants built into the library.
-    #[allow(unsafe_code, reason = "FFI")]
+    #[expect(unsafe_code, reason = "FFI")]
     let (major, minor) = unsafe {
         (
             webkit2gtk_sys::webkit_get_major_version(),

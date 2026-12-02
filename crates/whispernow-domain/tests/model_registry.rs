@@ -136,8 +136,8 @@ fn released_cleanup_models_stay_registered() {
 fn the_default_cleanup_model_is_featured_and_speech_models_are_not() {
     let registry = ModelRegistry::builtin();
     let default = registry.get(DEFAULT_CLEANUP_MODEL_ID).expect("default");
-    assert!(default.is_featured());
-    assert!(registry.speech_models().all(|model| !model.is_featured()));
+    assert!(default.featured);
+    assert!(registry.speech_models().all(|model| !model.featured));
 }
 
 #[test]

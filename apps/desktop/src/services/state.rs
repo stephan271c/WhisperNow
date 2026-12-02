@@ -232,7 +232,7 @@ impl State {
     }
 }
 
-/// Read access to the state; [`StateCell::apply`] and [`StateCell::update`] change it.
+/// Read access to the state. Only [`StateCell`]'s methods change it, and each publishes its change.
 pub(crate) struct StateGuard<'a>(MutexGuard<'a, State>);
 
 impl Deref for StateGuard<'_> {

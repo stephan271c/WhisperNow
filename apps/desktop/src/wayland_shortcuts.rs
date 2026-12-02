@@ -727,7 +727,7 @@ fn parse_portal_id(value: &str) -> Option<ShortcutId> {
         .map(ShortcutId)
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "map_err supplies the owned portal error; it is logged here and only its category crosses the boundary"
 )]

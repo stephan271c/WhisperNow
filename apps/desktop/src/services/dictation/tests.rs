@@ -670,9 +670,12 @@ impl Fixture {
         self.settings
             .edit(|settings| {
                 settings.cleanup_enabled = true;
-                settings
-                    .provider_settings_mut(LlmProvider::OpenAi)
-                    .choose_model("gpt-test".to_owned());
+                SettingChange::ChooseProviderModel {
+                    provider: LlmProvider::OpenAi,
+                    model: "gpt-test".to_owned(),
+                }
+                .apply(settings)
+                .expect("choose a provider model");
                 Ok(())
             })
             .expect("save settings");

@@ -121,7 +121,7 @@ impl ModelStore {
     #[must_use]
     pub fn new(paths: AppPaths) -> Self {
         Self {
-            registry: ModelRegistry::builtin(),
+            registry: ModelRegistry::builtin().clone(),
             paths,
             timeouts: DownloadTimeouts::default(),
             mutation: Mutex::new(()),

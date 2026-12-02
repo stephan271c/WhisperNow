@@ -15,7 +15,7 @@ use std::{
 
 use crate::{
     chord::{Chord, ChordTracker, ChordTransition},
-    codes::{EV_KEY, EV_SYN, MAX_KEY_CODE, MODIFIERS, SYN_DROPPED},
+    codes::{EV_KEY, EV_SYN, KEY_MAX, MODIFIERS, SYN_DROPPED},
     event::{InputEvent, KeyValue},
     virtual_keyboard::{self, PasteShortcut, VirtualKeyboard},
 };
@@ -26,7 +26,7 @@ const EVIOCSMASK: libc::Ioctl = libc::_IOW::<InputMask>(EVDEV_IOCTL_BASE, 0x93);
 /// `EVIOCSMASK`'s type 0 masks event types rather than one type's codes.
 const EVENT_TYPE_MASK: u32 = 0;
 const NAME_BYTES: usize = 256;
-const KEY_STATE_BYTES: usize = (MAX_KEY_CODE as usize + 1) / 8;
+const KEY_STATE_BYTES: usize = (KEY_MAX as usize + 1) / 8;
 /// Request numbers for [`eviocg`].
 const EVIOCGNAME: u32 = 0x06;
 const EVIOCGKEY: u32 = 0x18;
@@ -309,12 +309,12 @@ impl Devices {
             deliver_only_key_events(&file);
             let device = self.next_id;
             self.next_id += 1;
-            for code in 1..=MAX_KEY_CODE {
+            for code in 1..=KEY_MAX {
                 if has_key(&held, code) {
                     tracker.key(device, code, KeyValue::Press);
                 }
             }
-            let codes = (1..=MAX_KEY_CODE)
+            let codes = (1..=KEY_MAX)
                 .filter(|code| has_key(&supported, *code))
                 .collect();
             self.supported.insert(path.clone(), codes);
@@ -343,7 +343,7 @@ fn deliver_only_key_events(file: &File) {
     // SAFETY: EVIOCSMASK reads one `input_mask` through the pointer and `codes_size` bytes
     // through `codes_ptr`; both point at locals that outlive the call, and the descriptor is
     // an open evdev device owned by `file`.
-    #[allow(unsafe_code, reason = "evdev's event mask is only settable by ioctl")]
+    #[expect(unsafe_code, reason = "evdev's event mask is only settable by ioctl")]
     let _ = unsafe { libc::ioctl(file.as_raw_fd(), EVIOCSMASK, &raw const mask) };
 }
 
@@ -352,7 +352,7 @@ fn eviocg<const N: usize>(file: &File, number: u32) -> io::Result<[u8; N]> {
     let mut bytes = [0_u8; N];
     // SAFETY: the request encodes `N` as the size the kernel may write, `bytes`
     // holds `N`, and the descriptor is an open evdev device owned by `file`.
-    #[allow(unsafe_code, reason = "evdev's device state is only readable by ioctl")]
+    #[expect(unsafe_code, reason = "evdev's device state is only readable by ioctl")]
     let result = unsafe {
         libc::ioctl(
             file.as_raw_fd(),
@@ -380,7 +380,7 @@ fn open_device(path: &Path) -> Option<File> {
     let clock: libc::c_int = libc::CLOCK_MONOTONIC;
     // SAFETY: EVIOCSCLOCKID reads one `int` through the pointer, which is valid
     // for the call, from an open evdev descriptor owned by `file`.
-    #[allow(unsafe_code, reason = "evdev's clock is only selectable by ioctl")]
+    #[expect(unsafe_code, reason = "evdev's clock is only selectable by ioctl")]
     let result = unsafe { libc::ioctl(file.as_raw_fd(), EVIOCSCLOCKID, &raw const clock) };
     (result == 0).then_some(file)
 }
@@ -424,7 +424,7 @@ fn monotonic_millis() -> u64 {
         tv_nsec: 0,
     };
     // SAFETY: `now` is a valid, writable timespec for the call.
-    #[allow(unsafe_code, reason = "std does not expose CLOCK_MONOTONIC values")]
+    #[expect(unsafe_code, reason = "std does not expose CLOCK_MONOTONIC values")]
     unsafe {
         libc::clock_gettime(libc::CLOCK_MONOTONIC, &raw mut now);
     }

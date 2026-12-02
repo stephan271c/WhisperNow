@@ -1,7 +1,7 @@
 //! Capabilities and artifact layouts are data owned by the registry. Consumers
 //! must not infer either from a model identifier, display name, or filename.
 
-use std::{fmt, time::Duration};
+use std::{fmt, sync::LazyLock, time::Duration};
 
 use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 use thiserror::Error;
@@ -35,7 +35,6 @@ struct CleanupModel {
     sha256: &'static str,
     benchmark: CleanupBenchmark,
     chat_format: ChatFormat,
-    /// Listed ahead of More models.
     featured: bool,
 }
 
@@ -469,6 +468,8 @@ pub struct ModelDefinition {
     /// The BCP-47 tags of the languages a speech model transcribes; empty for other models.
     pub languages: Vec<String>,
     pub benchmark: Option<ModelBenchmark>,
+    /// Listed ahead of More models.
+    pub featured: bool,
 }
 
 impl ModelDefinition {
@@ -480,13 +481,6 @@ impl ModelDefinition {
     #[must_use]
     pub fn is_recommended(&self) -> bool {
         self.id == ModelId::default()
-    }
-
-    #[must_use]
-    pub fn is_featured(&self) -> bool {
-        CLEANUP_MODELS
-            .iter()
-            .any(|model| model.featured && model.id == self.id.as_str())
     }
 }
 
@@ -502,13 +496,18 @@ impl ModelRegistry {
         Self { models }
     }
 
+    #[must_use]
+    pub fn builtin() -> &'static Self {
+        static BUILTIN: LazyLock<ModelRegistry> = LazyLock::new(ModelRegistry::build_builtin);
+        &BUILTIN
+    }
+
     /// Speech models in display order. Accuracy is the average English WER on the Open ASR
     /// Leaderboard's 24 Jul 2026 snapshot; Parakeet Unified and `SenseVoice` are not listed and
     /// are placed by their WER relative to the listed models in `datagen asr-speed`. Speed is
     /// times real time with the app's recognizer settings on a Ryzen 9 8945HS, measured by
     /// `datagen asr-speed` (training/README.md).
-    #[must_use]
-    pub fn builtin() -> Self {
+    fn build_builtin() -> Self {
         let mut models = vec![
             speech(
                 "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
@@ -682,6 +681,7 @@ fn speech(
         layout,
         languages: tags(languages),
         benchmark: Some(ModelBenchmark::Speech(benchmark)),
+        featured: false,
     }
 }
 
@@ -739,5 +739,6 @@ fn local_cleanup(model: &CleanupModel) -> ModelDefinition {
         },
         languages: Vec::new(),
         benchmark: Some(ModelBenchmark::Cleanup(model.benchmark)),
+        featured: model.featured,
     }
 }

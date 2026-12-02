@@ -593,7 +593,7 @@ async fn inject_balanced_paste(
     PasteInjection::Balanced(keystroke)
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "Result::map_err supplies the owned ashpd error"
 )]
@@ -613,10 +613,6 @@ fn map_portal_error(error: AshpdError) -> PortalOutputError {
     }
 }
 
-#[allow(
-    clippy::needless_pass_by_value,
-    reason = "Result::map_err supplies the owned error"
-)]
 fn clipboard_unreadable(error: impl fmt::Display) -> PortalOutputError {
     tracing::debug!(%error, "the clipboard selection could not be read");
     PortalOutputError::ClipboardUnavailable

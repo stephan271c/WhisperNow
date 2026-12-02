@@ -188,13 +188,9 @@ fn excluded(set: Set<'_>) -> Set<'_> {
             .exclude_from_cloud()
             .exclude_from_history()
     }
-    #[cfg(any(target_os = "linux", target_os = "macos"))]
+    #[cfg(not(target_os = "windows"))]
     {
         set.exclude_from_history()
-    }
-    #[cfg(not(any(target_os = "linux", target_os = "macos", target_os = "windows")))]
-    {
-        set
     }
 }
 
@@ -206,7 +202,7 @@ fn present<T>(read: Result<T, Error>) -> Result<Option<T>, NativePasteError> {
     }
 }
 
-#[allow(
+#[expect(
     clippy::needless_pass_by_value,
     reason = "Result::map_err supplies the owned arboard error"
 )]
