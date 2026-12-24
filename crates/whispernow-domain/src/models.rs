@@ -512,8 +512,8 @@ impl ModelRegistry {
             speech(
                 "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
                 "Parakeet TDT v2 0.6B (Int8)",
-                482_468_385,
-                "157c157bc51155e03e37d2466522a3a737dd9c72bb25f36eb18912964161e1ad",
+                482_499_464,
+                "a9f4d77966a4e739464084347424dbaf284f905534cf9864b76bdeb684de4bcc",
                 ENGLISH,
                 leaderboard(5.39, 27.5),
                 transducer(Precision::Int8),
@@ -539,8 +539,8 @@ impl ModelRegistry {
             speech(
                 "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
                 "Parakeet TDT v3 0.6B",
-                487_170_055,
-                "5793d0fd397c5778d2cf2126994d58e9d56b1be7c04d13c7a15bb1b4eafb16bf",
+                488_343_609,
+                "daf34ca320386195087cf4a8fe1080b50cc3da2a5648a6a06291f69be5ca18e8",
                 PARAKEET_V3_LANGUAGES,
                 leaderboard(5.66, 25.9),
                 transducer(Precision::Int8),
