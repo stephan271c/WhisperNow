@@ -6,9 +6,9 @@ use std::{fmt, sync::LazyLock, time::Duration};
 use serde::{Deserialize, Deserializer, Serialize, de::Error as _};
 use thiserror::Error;
 
-const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
-
 const DEFAULT_SPEECH_MODEL_ID: &str = "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8";
+const PARAKEET_110M_ID: &str = "sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8";
+const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
 
 // Retrained cleanup models get new ids so installed weights cannot outlive their revision.
 pub const DEFAULT_CLEANUP_MODEL_ID: &str = "whispernow-lfm3-1.7b-v1-q8_0";
@@ -29,7 +29,6 @@ struct CleanupModel {
     display_name: &'static str,
     /// The Hugging Face repository, as `owner/name`, that publishes the GGUF and the model card.
     repository: &'static str,
-    /// A commit, not a branch: a later upload must not change the file `sha256` checks.
     revision: &'static str,
     size_bytes: u64,
     sha256: &'static str,
@@ -327,21 +326,34 @@ impl ModelLayout {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct ModelSource {
+pub struct RemoteFile {
     pub url: String,
-    /// Exact expected compressed response size.
-    pub archive_size_bytes: u64,
-    /// Lowercase SHA-256 digest of the compressed archive.
+    pub size_bytes: u64,
+    /// Lowercase SHA-256 digest.
     pub sha256: String,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ModelFile {
+    /// The path the model's [`ModelLayout`] names it by.
+    pub artifact: String,
+    pub remote: RemoteFile,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum ModelSource {
+    /// A `.tar.bz2` that holds the files under a directory named after the model.
+    Archive(RemoteFile),
+    Files(Vec<ModelFile>),
+}
+
 impl ModelSource {
-    /// The directory a `.tar.bz2` archive holds the files under: the URL's file name without
-    /// the extension. It can differ from the model id in case.
     #[must_use]
-    pub fn archive_root(&self) -> &str {
-        let name = self.url.rsplit('/').next().unwrap_or(&self.url);
-        name.strip_suffix(".tar.bz2").unwrap_or(name)
+    pub fn size_bytes(&self) -> u64 {
+        match self {
+            Self::Archive(archive) => archive.size_bytes,
+            Self::Files(files) => files.iter().map(|file| file.remote.size_bytes).sum(),
+        }
     }
 }
 
@@ -510,10 +522,9 @@ impl ModelRegistry {
     fn build_builtin() -> Self {
         let mut models = vec![
             speech(
-                "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
+                DEFAULT_SPEECH_MODEL_ID,
                 "Parakeet TDT v2 0.6B (Int8)",
-                482_499_464,
-                "a9f4d77966a4e739464084347424dbaf284f905534cf9864b76bdeb684de4bcc",
+                PARAKEET_V2_INT8.source(),
                 ENGLISH,
                 leaderboard(5.39, 27.5),
                 transducer(Precision::Int8),
@@ -521,8 +532,7 @@ impl ModelRegistry {
             speech(
                 "sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16",
                 "Parakeet TDT v2 0.6B (FP16)",
-                1_120_982_957,
-                "37f67a1a6c942dae27d345ee395fbd19e25ee48996faf70fca25779026054cf0",
+                PARAKEET_V2_FP16.source(),
                 ENGLISH,
                 leaderboard(5.39, 20.9),
                 transducer(Precision::Fp16),
@@ -530,8 +540,7 @@ impl ModelRegistry {
             speech(
                 "sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
                 "Parakeet Unified 0.6B",
-                501_350_460,
-                "99f63605b3a85a54c250c0869670a687b7d6598a47bf2421515e1f839a76e150",
+                PARAKEET_UNIFIED.source(),
                 ENGLISH,
                 estimated(5.5, 25.0),
                 transducer(Precision::Int8),
@@ -539,17 +548,22 @@ impl ModelRegistry {
             speech(
                 "sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
                 "Parakeet TDT v3 0.6B",
-                488_343_609,
-                "daf34ca320386195087cf4a8fe1080b50cc3da2a5648a6a06291f69be5ca18e8",
+                PARAKEET_V3.source(),
                 PARAKEET_V3_LANGUAGES,
                 leaderboard(5.66, 25.9),
                 transducer(Precision::Int8),
             ),
             speech(
-                "sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8",
+                PARAKEET_110M_ID,
                 "Parakeet TDT 110M",
-                108_035_095,
-                "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b",
+                // Upstream's Hugging Face repository for this model is empty. Upstream can replace
+                // a release asset, and downloads then fail its checks.
+                ModelSource::Archive(RemoteFile {
+                    url: format!("{RELEASE_BASE}/{PARAKEET_110M_ID}.tar.bz2"),
+                    size_bytes: 108_035_095,
+                    sha256: "f628312e9fdf8686374cb01a69425c41732529d540860311f16f37cbc32cfe9b"
+                        .to_owned(),
+                }),
                 ENGLISH,
                 leaderboard(6.61, 84.4),
                 transducer(Precision::Int8),
@@ -557,17 +571,15 @@ impl ModelRegistry {
             speech(
                 "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
                 "SenseVoice Small",
-                163_002_883,
-                "7d1efa2138a65b0b488df37f8b89e3d91a60676e416f515b952358d83dfd347e",
+                SENSE_VOICE.source(),
                 SENSE_VOICE_LANGUAGES,
                 estimated(11.0, 55.6),
                 sense_voice(),
             ),
             speech(
-                "sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+                "sherpa-onnx-qwen3-asr-0.6b-int8-2026-03-25",
                 "Qwen3-ASR 0.6B",
-                878_702_423,
-                "393f8a14e2f5fb96746aaab342997a40641001fbd5bf9592a080a8329178ee96",
+                QWEN3_ASR.source(),
                 QWEN3_ASR_LANGUAGES,
                 leaderboard(5.61, 5.9),
                 qwen3_asr(),
@@ -575,8 +587,7 @@ impl ModelRegistry {
             speech(
                 "sherpa-onnx-whisper-distil-large-v3.5",
                 "Whisper Distil Large v3.5",
-                528_659_059,
-                "ec874c7346d24ef8063e05430ede616d66d80a410360283099d0bdf659187b1d",
+                WHISPER_DISTIL.source(),
                 ENGLISH,
                 leaderboard(6.10, 4.9),
                 whisper("distil-large-v3.5"),
@@ -584,8 +595,7 @@ impl ModelRegistry {
             speech(
                 "sherpa-onnx-whisper-turbo",
                 "Whisper Large v3 Turbo",
-                563_790_207,
-                "b11acbbcd660b44a8e0df33724feb5aaa709cf65668f2823d59f656312544f22",
+                WHISPER_TURBO.source(),
                 WHISPER_LANGUAGES,
                 leaderboard(7.01, 4.1),
                 whisper("turbo"),
@@ -612,13 +622,245 @@ impl ModelRegistry {
     }
 }
 
-fn source(archive: &str, archive_size_bytes: u64, sha256: &str) -> ModelSource {
-    ModelSource {
-        url: format!("{RELEASE_BASE}/{archive}.tar.bz2"),
-        archive_size_bytes,
-        sha256: sha256.to_owned(),
+struct HubFiles<'a> {
+    /// A Hugging Face repository, as `owner/name`.
+    repository: &'a str,
+    /// A commit, not a branch: a later upload must not change what the digests check.
+    revision: &'a str,
+    /// Each file's path, size in bytes and SHA-256.
+    files: &'a [(&'a str, u64, &'a str)],
+}
+
+impl HubFiles<'_> {
+    fn source(&self) -> ModelSource {
+        let Self {
+            repository,
+            revision,
+            files,
+        } = self;
+        ModelSource::Files(
+            files
+                .iter()
+                .map(|&(artifact, size_bytes, sha256)| ModelFile {
+                    artifact: artifact.to_owned(),
+                    remote: RemoteFile {
+                        url: format!(
+                            "https://huggingface.co/{repository}/resolve/{revision}/{artifact}"
+                        ),
+                        size_bytes,
+                        sha256: sha256.to_owned(),
+                    },
+                })
+                .collect(),
+        )
     }
 }
+
+const PARAKEET_V2_INT8: HubFiles = HubFiles {
+    repository: "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-int8",
+    revision: "c71fb9dd741f3f98f5149db796c59affd29341f3",
+    files: &[
+        (
+            "encoder.int8.onnx",
+            652_282_309,
+            "928beda4b0aeebed5f577a60d7047a798228073fc3d32782ed3e7526f5760353",
+        ),
+        (
+            "decoder.int8.onnx",
+            7_257_753,
+            "4d097bae3bac5c96018d5293ba39f1b657296102b142affda40378f38b020f41",
+        ),
+        (
+            "joiner.int8.onnx",
+            1_739_080,
+            "77a29f3e5ac7d37074e0af465391b80f314015d5b97f0f90c6c7767f1d56f428",
+        ),
+        (
+            "tokens.txt",
+            9_384,
+            "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d",
+        ),
+    ],
+};
+
+const PARAKEET_V2_FP16: HubFiles = HubFiles {
+    repository: "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v2-fp16",
+    revision: "a6cc4e24ed264a93a17575dad416dacc4238497a",
+    files: &[
+        (
+            "encoder.fp16.onnx",
+            1_239_245_548,
+            "bb1cc16e8223472b36bd637e2f77725d62b9895eaf609fec6cc91183e2753e38",
+        ),
+        (
+            "decoder.fp16.onnx",
+            14_446_596,
+            "45b04b71eb29dddeeb560e13a515291615bc541f8f5e9e336004956c0ce1a538",
+        ),
+        (
+            "joiner.fp16.onnx",
+            3_456_459,
+            "5d9d840eff9a3f3724ebce6d84c52038ee4664a08955c5a69d277f2d9733f9b1",
+        ),
+        (
+            "tokens.txt",
+            9_384,
+            "ec182b70dd42113aff6c5372c75cac58c952443eb22322f57bbd7f53977d497d",
+        ),
+    ],
+};
+
+const PARAKEET_UNIFIED: HubFiles = HubFiles {
+    repository: "csukuangfj2/sherpa-onnx-nemo-parakeet-unified-en-0.6b-int8-non-streaming",
+    revision: "8c3a10fb13408c7a7054f6898958bf1c64a8d6c7",
+    files: &[
+        (
+            "encoder.int8.onnx",
+            654_040_552,
+            "6716910b7a0833997fec7a410494c995d70124001a0e9b66d6370d6aced577e0",
+        ),
+        (
+            "decoder.int8.onnx",
+            7_257_753,
+            "a5e223392c90e75f8144cdb5eb95af7625db389e39edef2bd1a9c872b3298fe6",
+        ),
+        (
+            "joiner.int8.onnx",
+            1_735_860,
+            "869f43f7d24595c55581ad3bf249a935fb8a71389fbdaa7504b9f46f93140f8a",
+        ),
+        (
+            "tokens.txt",
+            8_952,
+            "dc0b4584ab2e4ddbf888425c076c61b736e7356a015250db7d307e6f1a8188ff",
+        ),
+    ],
+};
+
+const PARAKEET_V3: HubFiles = HubFiles {
+    repository: "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8",
+    revision: "1b9656b62082e659d631466eedad15e7fa75b2e0",
+    files: &[
+        (
+            "encoder.int8.onnx",
+            653_312_901,
+            "75746d7d8c3c386eb12e4a853f97bc821c577f2635aba078777ed3466c5dfd2f",
+        ),
+        (
+            "decoder.int8.onnx",
+            11_845_274,
+            "0222a86147299d4dee90edf95b6d13827edb42ad8b7c9cf0b2582f030937c0b5",
+        ),
+        (
+            "joiner.int8.onnx",
+            6_355_277,
+            "cbd02f3696e9944970111fb439d9c3fd365a80374565f13f2b9c7007d253fc98",
+        ),
+        (
+            "tokens.txt",
+            93_939,
+            "d58544679ea4bc6ac563d1f545eb7d474bd6cfa467f0a6e2c1dc1c7d37e3c35d",
+        ),
+    ],
+};
+
+const SENSE_VOICE: HubFiles = HubFiles {
+    repository: "csukuangfj/sherpa-onnx-sense-voice-zh-en-ja-ko-yue-2024-07-17",
+    revision: "2365baeacb507f821a0c8120fcee3d484dba7a07",
+    files: &[
+        (
+            "model.int8.onnx",
+            239_233_841,
+            "c71f0ce00bec95b07744e116345e33d8cbbe08cef896382cf907bf4b51a2cd51",
+        ),
+        (
+            "tokens.txt",
+            315_894,
+            "f449eb28dc567533d7fa59be34e2abca8784f771850c78a47fb731a31429a1dc",
+        ),
+    ],
+};
+
+const QWEN3_ASR: HubFiles = HubFiles {
+    repository: "csukuangfj2/sherpa-onnx-qwen3-asr-0.6B-int8-2026-03-25",
+    revision: "68818b2313fe77bd06f6a7c5068ff3ef59d02b8a",
+    files: &[
+        (
+            "conv_frontend.onnx",
+            44_148_281,
+            "d22dc4423e0940e49884e903d2ea2f7e5567c14fc1aed97e4e26d6b8f208ef9e",
+        ),
+        (
+            "encoder.int8.onnx",
+            182_491_662,
+            "60748d3e6744a57c9c91e1b17424a6c2990567e8adceb0783940c03ed98fa9d9",
+        ),
+        (
+            "decoder.int8.onnx",
+            755_914_231,
+            "4f6885be5959ae26af3089d38ee7972c5fafbeeb1cf8d5e76eab6d8b61ca5771",
+        ),
+        (
+            "tokenizer/vocab.json",
+            2_776_833,
+            "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910",
+        ),
+        (
+            "tokenizer/merges.txt",
+            1_671_853,
+            "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        ),
+        (
+            "tokenizer/tokenizer_config.json",
+            12_487,
+            "4942d005604266809309cabc9f4e9cb89ce855d59b14681fdc0e1cc62ea26c4c",
+        ),
+    ],
+};
+
+const WHISPER_DISTIL: HubFiles = HubFiles {
+    repository: "csukuangfj/sherpa-onnx-whisper-distil-large-v3.5",
+    revision: "2933155a51e982b9ebd9ca3b7fb80fc78162fa64",
+    files: &[
+        (
+            "distil-large-v3.5-encoder.int8.onnx",
+            668_147_593,
+            "c30727100ba2dfbe64f2309a2ec44a5049b005d8a6c0acce49952f635083cbdb",
+        ),
+        (
+            "distil-large-v3.5-decoder.int8.onnx",
+            314_871_757,
+            "7cef98c7b5491ba52a520fd61da957a62e6e64c702c6c8aeac8cdfb146cbdb6a",
+        ),
+        (
+            "distil-large-v3.5-tokens.txt",
+            816_730,
+            "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+        ),
+    ],
+};
+
+const WHISPER_TURBO: HubFiles = HubFiles {
+    repository: "csukuangfj/sherpa-onnx-whisper-turbo",
+    revision: "2ca6ff69fc878651b770880507669577ac41c2ff",
+    files: &[
+        (
+            "turbo-encoder.int8.onnx",
+            674_716_297,
+            "b02dcdf54f348741e93fe732b67d933c8dcb6735655f710640143081db38878b",
+        ),
+        (
+            "turbo-decoder.int8.onnx",
+            361_080_764,
+            "20accd02388482eb3a46bd615631adfdc85e1eb2c7db9ea3f02a40ffe6b81547",
+        ),
+        (
+            "turbo-tokens.txt",
+            816_730,
+            "b34b360dbb493e781e479794586d661700670d65564001f23024971d1f2fa126",
+        ),
+    ],
+};
 
 const ENGLISH: &[&str] = &["en"];
 
@@ -664,20 +906,18 @@ impl Precision {
     }
 }
 
-/// A speech model released as `archive`; its id is the archive name in lowercase.
 fn speech(
-    archive: &str,
+    id: &str,
     display_name: &str,
-    archive_size_bytes: u64,
-    sha256: &str,
+    source: ModelSource,
     languages: &[&str],
     benchmark: SpeechBenchmark,
     layout: ModelLayout,
 ) -> ModelDefinition {
     ModelDefinition {
-        id: ModelId::new(archive.to_ascii_lowercase()).expect("built-in identifiers are valid"),
+        id: ModelId::new(id).expect("built-in identifiers are valid"),
         display_name: display_name.to_owned(),
-        source: source(archive, archive_size_bytes, sha256),
+        source,
         layout,
         languages: tags(languages),
         benchmark: Some(ModelBenchmark::Speech(benchmark)),
@@ -725,14 +965,12 @@ fn local_cleanup(model: &CleanupModel) -> ModelDefinition {
     ModelDefinition {
         id: ModelId::new(model.id).expect("built-in identifiers are non-empty"),
         display_name: model.display_name.to_owned(),
-        source: ModelSource {
-            url: format!(
-                "https://huggingface.co/{}/resolve/{}/{CLEANUP_MODEL_FILE}",
-                model.repository, model.revision
-            ),
-            archive_size_bytes: model.size_bytes,
-            sha256: model.sha256.to_owned(),
-        },
+        source: HubFiles {
+            repository: model.repository,
+            revision: model.revision,
+            files: &[(CLEANUP_MODEL_FILE, model.size_bytes, model.sha256)],
+        }
+        .source(),
         layout: ModelLayout::Gguf {
             model: CLEANUP_MODEL_FILE.to_owned(),
             chat_format: model.chat_format,

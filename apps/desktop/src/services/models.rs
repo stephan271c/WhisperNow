@@ -79,7 +79,7 @@ impl ModelLibrary {
             .definition(model_id)
             .map_err(|_| unknown_model())?
             .source
-            .archive_size_bytes;
+            .size_bytes();
         let token = CancellationToken::default();
         self.state.update(|state| {
             state.require_not_in_maintenance()?;
@@ -381,7 +381,10 @@ mod tests {
 
     use whispernow_core::{CancellationToken, ResolvedModel};
     use whispernow_domain::ipc::{EventPayload, ModelState};
-    use whispernow_domain::{DEFAULT_CLEANUP_MODEL_ID, DownloadPhase, ModelId, ModelRegistry};
+    use whispernow_domain::{
+        DEFAULT_CLEANUP_MODEL_ID, DownloadPhase, ModelFile, ModelId, ModelRegistry, ModelSource,
+        RemoteFile,
+    };
     use whispernow_platform::{
         AppPaths, DownloadProgress, DownloadTimeouts, LocalCleanupService, ModelStore,
     };
@@ -412,13 +415,18 @@ mod tests {
                 .get(DEFAULT_CLEANUP_MODEL_ID)
                 .expect("cleanup model")
                 .clone();
-            definition.source.url = format!(
-                "http://{}/model.gguf",
-                listener.local_addr().expect("listener address")
-            );
-            definition.source.archive_size_bytes = 7;
-            definition.source.sha256 =
-                "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d".into();
+            definition.source = ModelSource::Files(vec![ModelFile {
+                artifact: "model-Q8_0.gguf".to_owned(),
+                remote: RemoteFile {
+                    url: format!(
+                        "http://{}/model.gguf",
+                        listener.local_addr().expect("listener address")
+                    ),
+                    size_bytes: 7,
+                    sha256: "f16d05ec6b29248d2c61adb1e9263f78e4f7bace1b955014a2d17872cfe4064d"
+                        .to_owned(),
+                },
+            }]);
             let model_id = definition.id.clone();
             let paths = AppPaths::under(root.path());
             let store = Arc::new(ModelStore::with_registry_and_timeouts(

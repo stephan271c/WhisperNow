@@ -13,8 +13,8 @@ use tar::{Builder as TarBuilder, EntryType};
 use tempfile::TempDir;
 use whispernow_core::{CancellationToken, ResolvedModel};
 use whispernow_domain::{
-    ChatFormat, DownloadPhase, ModelAvailability, ModelDefinition, ModelId, ModelLayout,
-    ModelRegistry, ModelSource,
+    ChatFormat, DownloadPhase, ModelAvailability, ModelDefinition, ModelFile, ModelId, ModelLayout,
+    ModelRegistry, ModelSource, RemoteFile,
 };
 use whispernow_platform::{
     AppPaths, CleanupModelFile, DownloadProgress, DownloadTimeouts, ModelStore, ModelStoreError,
@@ -71,15 +71,19 @@ fn archive_with_link(entry_type: EntryType) -> Vec<u8> {
     encoder.finish().expect("finish bzip2 archive")
 }
 
+fn remote_file(url: String, body: &[u8]) -> RemoteFile {
+    RemoteFile {
+        url,
+        size_bytes: body.len() as u64,
+        sha256: sha256(body),
+    }
+}
+
 fn definition(url: String, archive: &[u8]) -> ModelDefinition {
     ModelDefinition {
         id: ModelId::new(MODEL_ID).expect("fixture ID"),
         display_name: "Fixture Whisper".to_owned(),
-        source: ModelSource {
-            url,
-            archive_size_bytes: archive.len() as u64,
-            sha256: sha256(archive),
-        },
+        source: ModelSource::Archive(remote_file(url, archive)),
         layout: ModelLayout::Whisper {
             encoder: ARTIFACTS[0].to_owned(),
             decoder: ARTIFACTS[1].to_owned(),
@@ -94,21 +98,51 @@ fn definition(url: String, archive: &[u8]) -> ModelDefinition {
 type TempStore = (TempDir, AppPaths, ModelStore, ModelId);
 
 fn make_store(server: &FixtureServer, archive: &[u8]) -> TempStore {
-    make_store_for_url(&server.url(MODEL_PATH), archive)
-}
-
-fn make_store_for_url(url: &str, archive: &[u8]) -> TempStore {
-    make_store_for_definition(definition(url.to_owned(), archive))
+    make_store_for_definition(definition(server.url(MODEL_PATH), archive))
 }
 
 /// A store for one model downloaded as a single GGUF file, like the cleanup model.
 fn make_single_file_store(url: &str, file: &[u8]) -> TempStore {
-    let mut definition = definition(url.to_owned(), file);
-    definition.layout = ModelLayout::Gguf {
-        model: "model-Q8_0.gguf".to_owned(),
-        chat_format: ChatFormat::Gemma4,
-    };
-    make_store_for_definition(definition)
+    let artifact = "model-Q8_0.gguf".to_owned();
+    make_store_for_definition(ModelDefinition {
+        source: ModelSource::Files(vec![ModelFile {
+            artifact: artifact.clone(),
+            remote: remote_file(url.to_owned(), file),
+        }]),
+        layout: ModelLayout::Gguf {
+            model: artifact,
+            chat_format: ChatFormat::Gemma4,
+        },
+        ..definition(String::new(), &[])
+    })
+}
+
+const FILES: [(&str, &str, &[u8]); 3] = [
+    ("encoder.int8.onnx", "/encoder.int8.onnx", b"encoder"),
+    (
+        "decoder.int8.onnx",
+        "/decoder.int8.onnx",
+        b"decoder weights",
+    ),
+    ("text/tokens.txt", "/text/tokens.txt", b"tokens"),
+];
+
+/// A store for a speech model whose files are downloaded one by one.
+fn make_file_store(server: &FixtureServer) -> TempStore {
+    let [encoder, decoder, tokens] = FILES.map(|(artifact, ..)| artifact.to_owned());
+    let files = FILES.map(|(artifact, path, body)| ModelFile {
+        artifact: artifact.to_owned(),
+        remote: remote_file(server.url(path), body),
+    });
+    make_store_for_definition(ModelDefinition {
+        source: ModelSource::Files(files.to_vec()),
+        layout: ModelLayout::Whisper {
+            encoder,
+            decoder,
+            tokens,
+        },
+        ..definition(String::new(), &[])
+    })
 }
 
 fn make_store_for_definition(definition: ModelDefinition) -> TempStore {
@@ -235,6 +269,61 @@ fn local_streaming_download_reports_monotonic_progress_and_installs_atomically()
 }
 
 #[test]
+fn a_model_of_several_files_installs_them_all_and_reports_one_progress() {
+    let server =
+        FixtureServer::start(FILES.map(|(_, path, body)| (path, Response::ok(body.to_vec()))));
+    let (_root, _, store, id) = make_file_store(&server);
+    let (progress, observer) = recorder();
+
+    let resolved = store
+        .download(&id, &CancellationToken::default(), &observer)
+        .expect("fixture download");
+
+    for (artifact, _, body) in FILES {
+        assert_eq!(
+            fs::read(resolved.root.join(artifact)).expect(artifact),
+            body
+        );
+    }
+    let progress = progress.lock().expect("progress");
+    let model_bytes: usize = FILES.iter().map(|(.., body)| body.len()).sum();
+    assert!(
+        progress
+            .iter()
+            .all(|event| event.total_bytes == model_bytes as u64)
+    );
+    assert!(
+        progress
+            .windows(2)
+            .all(|pair| pair[0].downloaded_bytes <= pair[1].downloaded_bytes)
+    );
+    assert_eq!(
+        progress.last().map(|event| event.downloaded_bytes),
+        Some(model_bytes as u64)
+    );
+}
+
+#[test]
+fn one_wrong_file_keeps_the_whole_model_from_installing() {
+    let server = FixtureServer::start(FILES.map(|(artifact, path, body)| {
+        let mut body = body.to_vec();
+        if artifact == "decoder.int8.onnx" {
+            body[0] ^= 1;
+        }
+        (path, Response::ok(body))
+    }));
+    let (_root, paths, store, id) = make_file_store(&server);
+
+    assert_eq!(
+        store
+            .download(&id, &CancellationToken::default(), &|_| {})
+            .expect_err("tampered decoder"),
+        ModelStoreError::ChecksumMismatch
+    );
+    assert_eq!(fs::read_dir(paths.models_dir()).expect("models").count(), 0);
+}
+
+#[test]
 fn a_single_file_model_is_downloaded_verified_installed_and_removed_as_is() {
     let gguf = b"GGUF fixture weights".repeat(64);
     let server = serve(Response::ok(gguf.clone()));
@@ -295,31 +384,22 @@ fn an_installed_speech_model_has_no_cleanup_model_file() {
 }
 
 #[test]
-fn archive_directory_prefixes_and_case_do_not_change_the_installed_model_id() {
-    for (directory, path) in [
-        (format!("./{MODEL_ID}"), MODEL_PATH),
-        ("Fixture-Whisper".to_owned(), "/Fixture-Whisper.tar.bz2"),
-    ] {
-        let archive = archive_under(
-            &directory,
-            &[
-                (ARTIFACTS[0], b"encoder"),
-                (ARTIFACTS[1], b"decoder"),
-                (ARTIFACTS[2], b"tokens"),
-            ],
-        );
-        let server = FixtureServer::start([(path, Response::ok(archive.clone()))]);
-        let (_root, _, store, id) = make_store_for_url(&server.url(path), &archive);
-        let resolved = store
-            .download(&id, &CancellationToken::default(), &|_| {})
-            .expect("fixture download");
-        assert!(resolved.root.ends_with(MODEL_ID), "{directory}");
-        for artifact in ARTIFACTS {
-            assert!(
-                resolved.root.join(artifact).is_file(),
-                "{directory}/{artifact}"
-            );
-        }
+fn an_archive_may_prefix_its_entries_with_a_dot() {
+    let archive = archive_under(
+        &format!("./{MODEL_ID}"),
+        &[
+            (ARTIFACTS[0], b"encoder"),
+            (ARTIFACTS[1], b"decoder"),
+            (ARTIFACTS[2], b"tokens"),
+        ],
+    );
+    let server = serve(Response::ok(archive.clone()));
+    let (_root, _, store, id) = make_store(&server, &archive);
+    let resolved = store
+        .download(&id, &CancellationToken::default(), &|_| {})
+        .expect("fixture download");
+    for artifact in ARTIFACTS {
+        assert!(resolved.root.join(artifact).is_file(), "{artifact}");
     }
 }
 

@@ -165,7 +165,7 @@ impl ModelSummary {
             recommended: definition.is_recommended(),
             featured: definition.featured,
             family: definition.family(),
-            size_bytes: definition.source.archive_size_bytes,
+            size_bytes: definition.source.size_bytes(),
             id: definition.id,
             display_name: definition.display_name,
             availability,

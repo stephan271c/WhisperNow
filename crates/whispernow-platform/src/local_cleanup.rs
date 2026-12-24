@@ -332,11 +332,7 @@ mod tests {
         ModelDefinition {
             id: ModelId::new(id).expect("model ID"),
             display_name: id.to_owned(),
-            source: ModelSource {
-                url: String::new(),
-                archive_size_bytes: 0,
-                sha256: String::new(),
-            },
+            source: ModelSource::Files(Vec::new()),
             layout: ModelLayout::Gguf {
                 model: MODEL_FILE.to_owned(),
                 chat_format: ChatFormat::ChatMl,

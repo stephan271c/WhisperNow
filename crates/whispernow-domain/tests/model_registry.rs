@@ -2,36 +2,69 @@ use std::collections::BTreeSet;
 
 use whispernow_domain::{
     CLEANUP_MODEL_IDS, DEFAULT_CLEANUP_MODEL_ID, InvalidModelId, ModelBenchmark, ModelFamily,
-    ModelId, ModelRegistry,
+    ModelId, ModelRegistry, ModelSource, RemoteFile,
 };
 
-const RELEASE_BASE: &str = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models";
+fn remote_files(source: &ModelSource) -> Vec<&RemoteFile> {
+    match source {
+        ModelSource::Archive(archive) => vec![archive],
+        ModelSource::Files(files) => files.iter().map(|file| &file.remote).collect(),
+    }
+}
 
 #[test]
-fn every_model_has_a_unique_id_and_a_pinned_source_named_after_it() {
+fn every_model_has_a_unique_id_and_checked_downloads() {
     let registry = ModelRegistry::builtin();
     let mut ids = BTreeSet::new();
     for model in registry.models() {
         let id = model.id.as_str();
         assert!(ids.insert(id), "{id} is registered twice");
-        let source = &model.source;
-        assert_eq!(source.sha256.len(), 64, "{id}");
-        assert!(
-            source.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()),
-            "{id}"
-        );
-        assert!(source.archive_size_bytes > 0, "{id}");
-        if model.family() == ModelFamily::Cleanup {
-            assert!(source.url.starts_with("https://"), "{id}");
-        } else {
-            assert_eq!(
-                source.url,
-                format!("{RELEASE_BASE}/{}.tar.bz2", source.archive_root())
+        for remote in remote_files(&model.source) {
+            assert_eq!(remote.sha256.len(), 64, "{id}");
+            assert!(
+                remote.sha256.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "{id}"
             );
-            assert!(source.archive_root().eq_ignore_ascii_case(id), "{id}");
+            assert!(remote.size_bytes > 0, "{id}");
         }
     }
     assert!(registry.speech_models().count() > 1);
+}
+
+#[test]
+fn models_download_the_files_they_need_from_a_pinned_commit() {
+    let mut archives = Vec::new();
+    for model in ModelRegistry::builtin().models() {
+        let id = model.id.as_str();
+        let files = match &model.source {
+            ModelSource::Files(files) => files,
+            ModelSource::Archive(archive) => {
+                assert!(archive.url.ends_with(&format!("/{id}.tar.bz2")), "{id}");
+                archives.push(id);
+                continue;
+            }
+        };
+        let artifacts: Vec<_> = files.iter().map(|file| file.artifact.as_str()).collect();
+        assert_eq!(artifacts, model.layout.required_artifacts(), "{id}");
+        for file in files {
+            let url = &file.remote.url;
+            let Some((_, commit)) = url
+                .strip_prefix("https://huggingface.co/")
+                .and_then(|rest| rest.strip_suffix(&format!("/{}", file.artifact)))
+                .and_then(|rest| rest.split_once("/resolve/"))
+            else {
+                panic!("{id}: {url}");
+            };
+            assert!(
+                commit.len() == 40 && commit.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "{id} downloads from {commit}, not a commit"
+            );
+        }
+    }
+    assert_eq!(
+        archives,
+        ["sherpa-onnx-nemo-parakeet_tdt_transducer_110m-en-36000-int8"]
+    );
 }
 
 #[test]
@@ -97,7 +130,7 @@ fn each_model_has_the_artifacts_its_family_needs() {
 }
 
 #[test]
-fn cleanup_models_start_with_the_default_and_download_from_a_pinned_commit() {
+fn cleanup_models_start_with_the_default_and_download_from_their_own_repository() {
     assert_eq!(CLEANUP_MODEL_IDS[0], DEFAULT_CLEANUP_MODEL_ID);
     let registry = ModelRegistry::builtin();
     for id in CLEANUP_MODEL_IDS {
@@ -106,16 +139,9 @@ fn cleanup_models_start_with_the_default_and_download_from_a_pinned_commit() {
             .strip_suffix("-v1-q8_0")
             .unwrap_or_else(|| panic!("{id} names its revision"));
         let prefix = format!("https://huggingface.co/category271/{repository}/resolve/");
-        let commit = model
-            .source
-            .url
-            .strip_prefix(&prefix)
-            .and_then(|rest| rest.strip_suffix("/model-Q8_0.gguf"))
-            .unwrap_or_else(|| panic!("{id}: {}", model.source.url));
-        assert!(
-            commit.len() == 40 && commit.bytes().all(|b| b.is_ascii_hexdigit()),
-            "{id} downloads from {commit}, not a commit"
-        );
+        for remote in remote_files(&model.source) {
+            assert!(remote.url.starts_with(&prefix), "{id}: {}", remote.url);
+        }
     }
 }
 

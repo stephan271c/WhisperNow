@@ -70,15 +70,15 @@ it up.
 
 | Model | Languages | Download |
 | --- | --- | --- |
-| Parakeet TDT v2 0.6B (Int8), the default | English | 482 MB |
-| Parakeet TDT v2 0.6B (FP16) | English | 1.1 GB |
-| Parakeet Unified 0.6B | English | 501 MB |
-| Parakeet TDT v3 0.6B | 25 European languages | 487 MB |
+| Parakeet TDT v2 0.6B (Int8), the default | English | 661 MB |
+| Parakeet TDT v2 0.6B (FP16) | English | 1.3 GB |
+| Parakeet Unified 0.6B | English | 663 MB |
+| Parakeet TDT v3 0.6B | 25 European languages | 672 MB |
 | Parakeet TDT 110M | English | 108 MB |
-| SenseVoice Small | Chinese, Cantonese, English, Japanese, Korean | 163 MB |
-| Qwen3-ASR 0.6B | 30 languages | 879 MB |
-| Whisper Distil Large v3.5 | English | 529 MB |
-| Whisper Large v3 Turbo | 100 languages | 564 MB |
+| SenseVoice Small | Chinese, Cantonese, English, Japanese, Korean | 240 MB |
+| Qwen3-ASR 0.6B | 30 languages | 987 MB |
+| Whisper Distil Large v3.5 | English | 984 MB |
+| Whisper Large v3 Turbo | 100 languages | 1.0 GB |
 
 ### Cleanup models
 

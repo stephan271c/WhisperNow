@@ -21,8 +21,9 @@ pub use history::{
 };
 pub use models::{
     CLEANUP_MODEL_IDS, ChatFormat, CleanupBenchmark, DEFAULT_CLEANUP_MODEL_ID, DownloadPhase,
-    InvalidModelId, ModelAvailability, ModelBenchmark, ModelDefinition, ModelFamily, ModelId,
-    ModelLayout, ModelRegistry, ModelSource, Rating, SpeechBenchmark, WerSource,
+    InvalidModelId, ModelAvailability, ModelBenchmark, ModelDefinition, ModelFamily, ModelFile,
+    ModelId, ModelLayout, ModelRegistry, ModelSource, Rating, RemoteFile, SpeechBenchmark,
+    WerSource,
 };
 pub use provider::{ApiKeyUse, EndpointError, LlmProvider, ProviderEndpoint, UnknownLlmProvider};
 pub use settings::{

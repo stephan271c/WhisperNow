@@ -10,12 +10,12 @@ use std::{
 use bzip2::read::BzDecoder;
 use sha2::{Digest, Sha256};
 use tar::Archive;
-use tempfile::{Builder, NamedTempFile};
+use tempfile::Builder;
 use thiserror::Error;
 use whispernow_core::{CancellationToken, ResolvedModel};
 use whispernow_domain::{
     ChatFormat, DownloadPhase, ModelAvailability, ModelDefinition, ModelId, ModelLayout,
-    ModelRegistry, ModelSource,
+    ModelRegistry, ModelSource, RemoteFile,
 };
 
 use crate::{
@@ -179,16 +179,15 @@ impl ModelStore {
     }
 
     /// Extracts the required files, which the archive holds under a directory named after
-    /// the model, into `staging_base`.
+    /// the model, into `staged_root`.
     fn extract_archive(
         definition: &ModelDefinition,
         archive_file: &Path,
-        staging_base: &Path,
+        staged_root: &Path,
         cancellation: &CancellationToken,
-    ) -> Result<PathBuf, ModelStoreError> {
+    ) -> Result<(), ModelStoreError> {
         let file = File::open(archive_file).map_err(filesystem("open model archive"))?;
-        let archive_root = Path::new(definition.source.archive_root());
-        let staged_root = staging_base.join(definition.id.as_str());
+        let archive_root = Path::new(definition.id.as_str());
         let members = definition
             .layout
             .required_artifacts()
@@ -197,28 +196,10 @@ impl ModelStore {
             .collect();
         extract_tar(
             BzDecoder::new(BufReader::new(file)),
-            &staged_root,
+            staged_root,
             members,
             cancellation,
-        )?;
-        Ok(staged_root)
-    }
-
-    fn stage_single_file(
-        definition: &ModelDefinition,
-        download: NamedTempFile,
-        staging_base: &Path,
-        artifact: &str,
-    ) -> Result<PathBuf, ModelStoreError> {
-        let staged_root = staging_base.join(definition.id.as_str());
-        let destination = staged_root.join(artifact);
-        if let Some(parent) = destination.parent() {
-            fs::create_dir_all(parent).map_err(filesystem("create model staging directory"))?;
-        }
-        download
-            .persist_noclobber(&destination)
-            .map_err(filesystem("stage model artifact"))?;
-        Ok(staged_root)
+        )
     }
 
     fn install_staged(
@@ -256,16 +237,33 @@ fn download_runtime() -> Result<tokio::runtime::Runtime, ModelStoreError> {
         .map_err(|_| ModelStoreError::Transport)
 }
 
+/// Reports a file's bytes as part of a whole model's.
+struct FileProgress<'a> {
+    observer: &'a dyn Fn(DownloadProgress),
+    already_downloaded: u64,
+    model_bytes: u64,
+}
+
+impl FileProgress<'_> {
+    fn report(&self, file_bytes: u64) {
+        (self.observer)(DownloadProgress::new(
+            DownloadPhase::Downloading,
+            self.already_downloaded + file_bytes,
+            self.model_bytes,
+        ));
+    }
+}
+
 async fn download_file(
     client: &reqwest::Client,
-    source: &ModelSource,
-    destination: &mut NamedTempFile,
+    remote: &RemoteFile,
+    destination: &mut File,
     cancellation: &CancellationToken,
-    observer: &dyn Fn(DownloadProgress),
+    progress: FileProgress<'_>,
 ) -> Result<(), ModelStoreError> {
     check_cancelled(cancellation)?;
     let mut response = client
-        .get(&source.url)
+        .get(&remote.url)
         .send()
         .await
         .map_err(|error| map_reqwest_error(&error))?;
@@ -275,7 +273,7 @@ async fn download_file(
             status: status.as_u16(),
         });
     }
-    let expected = source.archive_size_bytes;
+    let expected = remote.size_bytes;
     let reported = response.content_length();
     if let Some(actual) = reported
         && actual != expected
@@ -285,11 +283,7 @@ async fn download_file(
 
     let mut received = 0_u64;
     let mut hasher = Sha256::new();
-    observer(DownloadProgress::new(
-        DownloadPhase::Downloading,
-        0,
-        expected,
-    ));
+    progress.report(0);
     loop {
         check_cancelled(cancellation)?;
         let chunk = match response.chunk().await {
@@ -314,11 +308,7 @@ async fn download_file(
             .write_all(&chunk)
             .map_err(filesystem("write download staging file"))?;
         hasher.update(&chunk);
-        observer(DownloadProgress::new(
-            DownloadPhase::Downloading,
-            received,
-            expected,
-        ));
+        progress.report(received);
     }
     if received != expected {
         return Err(ModelStoreError::ResponseLength {
@@ -328,10 +318,10 @@ async fn download_file(
     }
     destination
         .flush()
-        .and_then(|()| destination.as_file().sync_all())
+        .and_then(|()| destination.sync_all())
         .map_err(filesystem("sync download staging file"))?;
     let actual_sha256 = hex_lower(&hasher.finalize());
-    if actual_sha256 != source.sha256 {
+    if actual_sha256 != remote.sha256 {
         return Err(ModelStoreError::ChecksumMismatch);
     }
     Ok(())
@@ -412,41 +402,54 @@ impl ModelStore {
         observer: &dyn Fn(DownloadProgress),
     ) -> Result<ResolvedModel, ModelStoreError> {
         let definition = self.definition(model_id)?.clone();
+        let model_bytes = definition.source.size_bytes();
         let report_phase = |phase| {
-            observer(DownloadProgress::after_transfer(
-                phase,
-                definition.source.archive_size_bytes,
-            ));
+            observer(DownloadProgress::after_transfer(phase, model_bytes));
         };
         let models_dir = self.paths.models_dir();
         fs::create_dir_all(&models_dir).map_err(filesystem("create models directory"))?;
-        let mut download = Builder::new()
-            .prefix(MODEL_DOWNLOAD_PREFIX)
-            .suffix(".part")
-            .tempfile_in(&models_dir)
-            .map_err(filesystem("create download staging file"))?;
-        let client = download_client(self.timeouts)?;
-        let runtime = download_runtime()?;
-        runtime.block_on(download_file(
-            &client,
-            &definition.source,
-            &mut download,
-            cancellation,
-            observer,
-        ))?;
-        report_phase(DownloadPhase::ValidatingArchive);
-        check_cancelled(cancellation)?;
         let staging = Builder::new()
             .prefix(MODEL_STAGE_PREFIX)
             .tempdir_in(&models_dir)
             .map_err(filesystem("create model staging directory"))?;
-        report_phase(DownloadPhase::Extracting);
-        let staged_root = match &definition.layout {
-            ModelLayout::Gguf {
-                model: artifact, ..
-            } => Self::stage_single_file(&definition, download, staging.path(), artifact)?,
-            _ => Self::extract_archive(&definition, download.path(), staging.path(), cancellation)?,
+        let staged_root = staging.path().join(definition.id.as_str());
+        let client = download_client(self.timeouts)?;
+        let runtime = download_runtime()?;
+        let fetch = |remote: &RemoteFile, destination: &mut File, already_downloaded: u64| {
+            runtime.block_on(download_file(
+                &client,
+                remote,
+                destination,
+                cancellation,
+                FileProgress {
+                    observer,
+                    already_downloaded,
+                    model_bytes,
+                },
+            ))
         };
+        match &definition.source {
+            ModelSource::Archive(archive) => {
+                let mut download = Builder::new()
+                    .prefix(MODEL_DOWNLOAD_PREFIX)
+                    .suffix(".part")
+                    .tempfile_in(&models_dir)
+                    .map_err(filesystem("create download staging file"))?;
+                fetch(archive, download.as_file_mut(), 0)?;
+                report_phase(DownloadPhase::ValidatingArchive);
+                check_cancelled(cancellation)?;
+                report_phase(DownloadPhase::Extracting);
+                Self::extract_archive(&definition, download.path(), &staged_root, cancellation)?;
+            }
+            ModelSource::Files(files) => {
+                let mut already_downloaded = 0;
+                for file in files {
+                    let mut destination = create_staged_file(&staged_root.join(&file.artifact))?;
+                    fetch(&file.remote, &mut destination, already_downloaded)?;
+                    already_downloaded += file.remote.size_bytes;
+                }
+            }
+        }
         report_phase(DownloadPhase::Installing);
         let root = {
             let _guard = self.lock_store();
@@ -537,19 +540,19 @@ fn extract_tar(
     Err(ModelStoreError::MissingArtifacts { artifacts })
 }
 
+fn create_staged_file(path: &Path) -> Result<File, ModelStoreError> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(filesystem("create model staging directory"))?;
+    }
+    File::create_new(path).map_err(filesystem("create staged model artifact"))
+}
+
 fn write_member(
     input: &mut impl Read,
     destination: &Path,
     cancellation: &CancellationToken,
 ) -> Result<(), ModelStoreError> {
-    if let Some(parent) = destination.parent() {
-        fs::create_dir_all(parent).map_err(filesystem("create model staging directory"))?;
-    }
-    let mut output = File::options()
-        .create_new(true)
-        .write(true)
-        .open(destination)
-        .map_err(filesystem("create staged model artifact"))?;
+    let mut output = create_staged_file(destination)?;
     let mut buffer = vec![0_u8; DOWNLOAD_BUFFER_BYTES];
     loop {
         check_cancelled(cancellation)?;
