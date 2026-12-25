@@ -50,6 +50,8 @@ const fn max_segment_samples(family: ModelFamily) -> usize {
         // Parakeet decodes minutes in one pass; the cap bounds what is left to decode when the
         // user stops, about 2 s for 45 s of audio on the CPU.
         ModelFamily::Transducer => millis(45_000),
+        // `max_audio_clip_s` in the model's processor_config.json.
+        ModelFamily::CohereTranscribe => millis(35_000),
         // sherpa-onnx keeps only the first 30 s of Whisper input, SenseVoice's upstream pipeline
         // feeds it clips of at most 30 s, and the Qwen3-ASR token budget is sized for 28 s.
         _ => millis(28_000),
@@ -464,7 +466,11 @@ mod tests {
     #[test]
     fn uniform_speech_is_cut_as_late_as_each_family_allows() {
         let audio = speech(100.0);
-        for family in [ModelFamily::Whisper, ModelFamily::Transducer] {
+        for family in [
+            ModelFamily::Whisper,
+            ModelFamily::Transducer,
+            ModelFamily::CohereTranscribe,
+        ] {
             let max = max_segment_samples(family);
             let segments = segment_recording(&audio, Box::new(EnergyActivity), family);
 

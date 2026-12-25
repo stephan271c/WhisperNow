@@ -125,7 +125,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --no-install-recommends --yes \
-            at-spi2-core build-essential curl dbus-x11 file libarchive-tools libasound2-dev \
+            at-spi2-core build-essential cmake curl dbus-x11 file libarchive-tools libasound2-dev \
             libayatana-appindicator3-dev libdbus-1-dev libfuse2 libgtk-3-dev \
             librsvg2-dev libwebkit2gtk-4.1-dev patchelf pkg-config rpm \
             weston xdg-desktop-portal xvfb
@@ -136,6 +136,13 @@ jobs:
           cargo install dioxus-cli --version 0.7.10 --locked
           cargo install tauri-cli --version 2.12.6 --locked
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Cache the compiled sherpa-onnx libraries
+        # After rust-cache: later steps save first, and rust-cache empties this directory. The key
+        # names the runner image, because libraries compiled on a newer Linux may not link here.
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: target/sherpa-onnx-prebuilt
+          key: sherpa-onnx-${{ matrix.os }}-${{ hashFiles('vendor/sherpa-onnx-sys/build.rs') }}
       - name: Check and test the Rust application
         run: |
           cargo fmt --all --check
@@ -172,14 +179,11 @@ jobs:
             Sort-Object Name | Select-Object -Last 1
           if (-not $crt) { throw "no Visual C++ runtime redistributable for $version" }
           "WHISPERNOW_MSVC_RUNTIME=$($crt.FullName)" | Out-File $env:GITHUB_ENV -Append -Encoding utf8
-      - name: Stage the pinned static native archive and build desktop
+      - name: Check the native sources, stage llama.cpp and build desktop
         shell: bash
         run: |
           set -euo pipefail
-          lib_dir="$(python3 scripts/stage_native_dependencies.py \
-            --platform "${{ matrix.platform }}" --output release/native)"
-          export SHERPA_ONNX_LIB_DIR="$lib_dir"
-          echo "SHERPA_ONNX_LIB_DIR=$SHERPA_ONNX_LIB_DIR" >> "$GITHUB_ENV"
+          python3 scripts/check_native_dependencies.py --platform "${{ matrix.platform }}"
           # llama.cpp's release libraries, which the local cleanup model runs on.
           python3 scripts/stage_llama.py --platform "${{ matrix.platform }}" --output release/llama \
             ${WHISPERNOW_MSVC_RUNTIME:+--msvc-runtime "$WHISPERNOW_MSVC_RUNTIME"}

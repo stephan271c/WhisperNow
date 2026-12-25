@@ -18,7 +18,8 @@ from unittest.mock import patch
 
 import yaml
 
-SCRIPTS = Path(__file__).parents[1]
+SCRIPTS = Path(__file__).resolve().parents[1]
+ROOT = SCRIPTS.parent
 sys.path.insert(0, str(SCRIPTS))
 SIGNING_SECRETS = {
     "TAURI_SIGNING_PRIVATE_KEY",
@@ -70,134 +71,90 @@ windows_imports = load("check_windows_imports")
 macos_signature = load("check_macos_signature")
 
 
-class NativeStagingTests(unittest.TestCase):
-    def fixture_archive(self, root: Path, platform: str) -> Path:
-        archive_name = "fixture-static-lib.tar.bz2"
-        source_root = root / archive_name.removesuffix(".tar.bz2")
-        lib_dir = source_root / "lib"
-        lib_dir.mkdir(parents=True)
-        (lib_dir / "libsherpa-onnx-c-api.a").write_bytes(b"fixture sherpa")
-        (lib_dir / "libonnxruntime.a").write_bytes(b"fixture onnxruntime")
-        archive = root / archive_name
-        with tarfile.open(archive, "w:bz2") as bundle:
-            bundle.add(source_root, arcname=source_root.name)
-        return archive
+class NativeDependencyTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.target = Path(directory.name)
+        self.allowlist = json.loads((ROOT / "release" / "native-allowlist.json").read_text(encoding="utf-8"))
+        self.revision = self.allowlist["components"]["sherpa-onnx"]["version"]
+        archives = self.allowlist["source_archives"]
+        self.record_build(self.revision, [pin["sha256"] for pin in archives["common"] + archives["linux-x86_64"]])
 
-    def fixture_allowlist(self, root: Path, archive: Path, platform: str) -> Path:
-        source = Path(__file__).parents[2] / "release" / "native-allowlist.json"
-        document = json.loads(source.read_text(encoding="utf-8"))
-        document["source_archives"] = {
-            platform: {
-                "name": archive.name,
-                "bytes": archive.stat().st_size,
-                "sha256": hashlib.sha256(archive.read_bytes()).hexdigest(),
-                "source": f"https://example.invalid/{archive.name}",
-            }
-        }
-        source_root = root / archive.name.removesuffix(".tar.bz2") / "lib"
-        paths = sorted(source_root.iterdir()) if source_root.is_dir() else [archive]
-        document["libraries"] = {
-            platform: [
-                {
-                    "name": path.name,
-                    "bytes": path.stat().st_size,
-                    "sha256": hashlib.sha256(path.read_bytes()).hexdigest(),
-                }
-                for path in paths
-            ]
-        }
-        path = root / "fixture-native-allowlist.json"
-        path.write_text(json.dumps(document), encoding="utf-8")
-        return path
+    def record_build(self, revision: str, digests: list[str]) -> None:
+        name = f"sherpa-onnx-{self.revision[:7]}-x86_64-unknown-linux-gnu"
+        libraries = self.target / "sherpa-onnx-prebuilt" / name
+        libraries.mkdir(parents=True, exist_ok=True)
+        (libraries / "recipe.txt").write_text(f"{revision}\n-DBUILD_SHARED_LIBS=OFF\n", encoding="utf-8")
+        record = "".join(f"{digest}  _deps/{digest[:4]}.zip\n" for digest in digests)
+        (libraries / "downloads.sha256").write_text(record, encoding="utf-8")
 
-    def run_stage(self, *arguments: str) -> subprocess.CompletedProcess:
+    def check(self, *arguments: str, platform: str = "linux-x86_64") -> subprocess.CompletedProcess:
         return subprocess.run(
-            [sys.executable, str(SCRIPTS / "stage_native_dependencies.py"), "--platform", "linux-x86_64", *arguments],
+            [
+                sys.executable, str(SCRIPTS / "check_native_dependencies.py"),
+                "--platform", platform, "--target-dir", str(self.target), *arguments,
+            ],
             text=True,
             capture_output=True,
             check=False,
         )
 
-    def test_static_archive_is_verified_and_extracted(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            archive = self.fixture_archive(root, "linux-x86_64")
-            allowlist = self.fixture_allowlist(root, archive, "linux-x86_64")
-            output = root / "output"
-            process = self.run_stage("--archive", str(archive), "--output", str(output), "--allowlist", str(allowlist))
-            self.assertEqual(process.returncode, 0, process.stderr)
-            lib_dir = Path(process.stdout.strip())
-            self.assertEqual(
-                {path.name for path in lib_dir.iterdir()},
-                {"libsherpa-onnx-c-api.a", "libonnxruntime.a"},
-            )
+    def test_a_build_of_the_pinned_commit_and_archives_passes(self):
+        process = self.check()
+        self.assertEqual(process.returncode, 0, process.stderr)
+
+    def test_a_build_of_another_commit_is_rejected(self):
+        self.record_build("0" * 40, [])
+        process = self.check()
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn("not the pinned", process.stderr)
+
+    def test_a_changed_archive_is_rejected(self):
+        archives = self.allowlist["source_archives"]
+        self.record_build(self.revision, [pin["sha256"] for pin in archives["common"]] + ["f" * 64])
+        process = self.check()
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn("ffff.zip is not pinned", process.stderr)
+        self.assertIn("onnxruntime was not downloaded", process.stderr)
+
+    def test_a_platform_that_was_not_compiled_is_rejected(self):
+        process = self.check(platform="windows-x86_64")
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn("recipe.txt", process.stderr)
 
     def test_a_changed_license_file_is_rejected(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            archive = self.fixture_archive(root, "linux-x86_64")
-            allowlist = self.fixture_allowlist(root, archive, "linux-x86_64")
-            licenses = root / "licenses"
-            shutil.copytree(Path(__file__).parents[2] / "release" / "native-licenses", licenses)
-            (licenses / "Apache-2.0.txt").write_text("changed", encoding="utf-8")
-            process = self.run_stage(
-                "--archive", str(archive), "--output", str(root / "output"),
-                "--allowlist", str(allowlist), "--license-dir", str(licenses),
-            )
-            self.assertNotEqual(process.returncode, 0)
-            self.assertIn("Apache-2.0.txt", process.stderr)
+        licenses = self.target / "licenses"
+        shutil.copytree(ROOT / "release" / "native-licenses", licenses)
+        (licenses / "Apache-2.0.txt").write_text("changed", encoding="utf-8")
+        process = self.check("--license-dir", str(licenses))
+        self.assertNotEqual(process.returncode, 0)
+        self.assertIn("Apache-2.0.txt", process.stderr)
+
+    def test_the_crate_compiles_the_pinned_sherpa_onnx_commit(self):
+        build_rs = (ROOT / "vendor" / "sherpa-onnx-sys" / "build.rs").read_text(encoding="utf-8")
+        self.assertEqual(re.findall(r'^const REVISION: &str = "([0-9a-f]{40})";$', build_rs, re.M), [self.revision])
+
+    def test_the_listed_component_versions_are_the_pinned_archives(self):
+        for platform, archives in self.allowlist["source_archives"].items():
+            for archive in archives:
+                component = self.allowlist["components"].get(archive["name"])
+                if component is not None:
+                    with self.subTest(platform=platform, archive=archive["name"]):
+                        self.assertIn(component["version"], archive["source"])
 
     def test_tauri_bundles_every_pinned_native_license(self):
-        repository = Path(__file__).parents[2]
-        config_path = repository / "apps" / "desktop" / "tauri.conf.json"
+        config_path = ROOT / "apps" / "desktop" / "tauri.conf.json"
         resources = json.loads(config_path.read_text(encoding="utf-8"))["bundle"]["resources"]
-        licenses = repository / "release" / "native-licenses"
-        document = json.loads((repository / "release" / "native-allowlist.json").read_text(encoding="utf-8"))
+        licenses = ROOT / "release" / "native-licenses"
         self.assertEqual(
             {
                 destination: (config_path.parent / source).resolve()
                 for source, destination in resources.items()
                 if (config_path.parent / source).resolve().parent == licenses
             },
-            {f"licenses/{name}": licenses / name for name in document["license_evidence"]},
+            {f"licenses/{name}": licenses / name for name in self.allowlist["license_evidence"]},
         )
-
-    def test_production_allowlist_rejects_fake_archive(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            archive = self.fixture_archive(root, "linux-x86_64")
-            output = root / "output"
-            process = self.run_stage("--archive", str(archive), "--output", str(output))
-            self.assertNotEqual(process.returncode, 0)
-            self.assertIn("does not match the allowlist", process.stderr)
-
-    def test_valid_archive_with_matching_size_and_wrong_hash_is_rejected(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            archive = self.fixture_archive(root, "linux-x86_64")
-            allowlist = self.fixture_allowlist(root, archive, "linux-x86_64")
-            document = json.loads(allowlist.read_text(encoding="utf-8"))
-            document["source_archives"]["linux-x86_64"]["sha256"] = "0" * 64
-            allowlist.write_text(json.dumps(document), encoding="utf-8")
-            output = root / "output"
-            process = self.run_stage("--archive", str(archive), "--output", str(output), "--allowlist", str(allowlist))
-            self.assertNotEqual(process.returncode, 0)
-            self.assertIn("archive size or SHA-256 does not match the allowlist", process.stderr)
-            self.assertFalse((output / archive.name.removesuffix(".tar.bz2")).exists())
-
-    def test_extractor_rejects_parent_traversal(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            archive = root / "fixture-static-lib.tar.bz2"
-            escaped = root / "escaped"
-            escaped.write_bytes(b"escape")
-            with tarfile.open(archive, "w:bz2") as bundle:
-                bundle.add(escaped, arcname="../escaped")
-            allowlist = self.fixture_allowlist(root, archive, "linux-x86_64")
-            output = root / "output"
-            process = self.run_stage("--archive", str(archive), "--output", str(output), "--allowlist", str(allowlist))
-            self.assertNotEqual(process.returncode, 0)
-            self.assertIn("unsafe entry", process.stderr)
 
 
 class LlamaLibraryTests(unittest.TestCase):
