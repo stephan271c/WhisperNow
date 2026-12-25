@@ -103,6 +103,9 @@ WhisperNow is written in Rust with [Tauri](https://tauri.app) and
 [llama.cpp](https://github.com/ggml-org/llama.cpp). [docs/architecture.md](docs/architecture.md)
 explains how it fits together.
 
+The first build compiles sherpa-onnx, which needs Git, CMake and a C++ compiler and takes several
+minutes. [release/NATIVE_DEPENDENCIES.md](release/NATIVE_DEPENDENCIES.md) has the details.
+
 ## License
 
 WhisperNow is released under the [MIT License](LICENSE).

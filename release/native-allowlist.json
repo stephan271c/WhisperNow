@@ -1,5 +1,5 @@
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "link_mode": "static",
   "license_evidence": {
     "Apache-2.0.txt": {
@@ -42,35 +42,35 @@
   "components": {
     "sherpa-onnx": {
       "name": "sherpa-onnx",
-      "version": "2.0.3",
+      "version": "9992167630b02e43effa8f925330d575740372f9",
       "license": "Apache-2.0",
       "license_files": ["Apache-2.0.txt"],
       "source": "https://github.com/k2-fsa/sherpa-onnx"
     },
     "onnxruntime": {
       "name": "ONNX Runtime",
-      "version": "1.28.2",
+      "version": "1.32.0",
       "license": "MIT",
       "license_files": ["onnxruntime-MIT.txt"],
       "source": "https://github.com/microsoft/onnxruntime"
     },
     "kaldi-decoder": {
       "name": "kaldi-decoder",
-      "version": "0.4.0",
+      "version": "0.6.5",
       "license": "Apache-2.0",
       "license_files": ["Apache-2.0.txt"],
       "source": "https://github.com/k2-fsa/kaldi-decoder"
     },
     "kaldi-hmm-gmm": {
       "name": "kaldi-hmm-gmm",
-      "version": "1.2.1",
+      "version": "1.4.0",
       "license": "Apache-2.0",
       "license_files": ["kaldi-Apache-2.0.txt"],
       "source": "https://github.com/csukuangfj/kaldi-hmm-gmm"
     },
     "kaldi-native-fbank": {
       "name": "kaldi-native-fbank",
-      "version": "1.23.1",
+      "version": "1.24.0",
       "license": "Apache-2.0",
       "license_files": ["Apache-2.0.txt"],
       "source": "https://github.com/csukuangfj/kaldi-native-fbank"
@@ -91,7 +91,7 @@
     },
     "openfst": {
       "name": "OpenFst",
-      "version": "1.8.5-2026-07-09",
+      "version": "1.8.5-2026-11-21",
       "license": "Apache-2.0",
       "license_files": ["Apache-2.0.txt"],
       "source": "https://github.com/csukuangfj/openfst"
@@ -160,100 +160,97 @@
       "source": "https://github.com/llvm/llvm-project/tree/main/openmp"
     }
   },
-  "libraries": {
-    "linux-x86_64": [
-      {"name": "libkaldi-decoder-core.a", "bytes": 3400984, "sha256": "48a29a197bf8f59b22e8a72c0a97eac98e2b257932a8145e9f01013b5684df45"},
-      {"name": "libkaldi-hmm-gmm-core.a", "bytes": 3416702, "sha256": "46432270a5aba28f57dc6930943367dd3baa39cd09ca4ab9c7267f2be90b8c6d"},
-      {"name": "libkaldi-native-fbank-core.a", "bytes": 557434, "sha256": "20498a5fe351cc5fc50882ffa03ae2dafcb392f3f80df7bce71539cf65d5e5a9"},
-      {"name": "libkaldi-native-io-core.a", "bytes": 1417166, "sha256": "a9acb380fd7a0b2a756312e62274ed8b596b6f7e96e5981e5aa86ca9efbb222d"},
-      {"name": "libkissfft-float.a", "bytes": 28302, "sha256": "5287861d3907cf4dbbae1a6b317448622adad7766bd24342545dae54451e3cb2"},
-      {"name": "libonnxruntime.a", "bytes": 112461234, "sha256": "2091ef9d1aa07dadb7464426779ebb5852eb9d5d9a0b2bacd52e752ff3401bf5"},
-      {"name": "libsherpa-onnx-c-api.a", "bytes": 591180, "sha256": "200dd23788b4b975c26198f24e78e3b2c1c9fa302b7a5d76b703152345569591"},
-      {"name": "libsherpa-onnx-core.a", "bytes": 18524156, "sha256": "b7f30f2962821f0c81caba896ef3dc198863aa383e18e9a303e9590aaf55dd9f"},
-      {"name": "libsherpa-onnx-cxx-api.a", "bytes": 234298, "sha256": "05cb61d9bb5fdebfacc95d0f26b6a802312f59cbbe9505c49ffce317d0f4f120"},
-      {"name": "libsherpa-onnx-fst.a", "bytes": 4028034, "sha256": "c608c3fbae535a39c98699149ebd32a7190d8028d41c2d4f75df9d092e0143e7"},
-      {"name": "libsherpa-onnx-fstfar.a", "bytes": 37414, "sha256": "8c0af9960b52dfd834bca24ba2daad03f582a73b8e47a31de09a8541a9216cd5"},
-      {"name": "libsherpa-onnx-kaldifst-core.a", "bytes": 2495208, "sha256": "77b9d7512334647211065cf8c101882244151cd3660380ebff8012c5d16c55b9"},
-      {"name": "libsherpa-onnx-portaudio_static.a", "bytes": 249050, "sha256": "21dd04b2eb18c12a67eae9eea8b8c9e571a6d3462d0150e0d1f4d35280e92c75"},
-      {"name": "libssentencepiece_core.a", "bytes": 213436, "sha256": "6986e302e249e4c36eb6626b9561f409b79088b0f400e0ada480c8dfc8f794ce"},
-      {"name": "libutf8proc.a", "bytes": 359432, "sha256": "bc9d050a08711ef224bc51ccfc6fb087230644170178a60402ecd300576fd889"}
+  "source_archives": {
+    "common": [
+      {
+        "name": "eigen",
+        "sha256": "e9c326dc8c05cd1e044c71f30f1b2e34a6161a3b6ecf445d56b53ff1669e3dec",
+        "source": "https://gitlab.com/libeigen/eigen/-/archive/5.0.1/eigen-5.0.1.tar.gz"
+      },
+      {
+        "name": "hclust-cpp",
+        "sha256": "8f14e024c709d73afb40ae69cb22de4b73dba67cbce40f2e518813da8139ab56",
+        "source": "https://github.com/csukuangfj/hclust-cpp/archive/refs/tags/2026-02-25.tar.gz"
+      },
+      {
+        "name": "json",
+        "sha256": "4b92eb0c06d10683f7447ce9406cb97cd4b453be18d7279320f7b2f025c10187",
+        "source": "https://github.com/nlohmann/json/archive/refs/tags/v3.12.0.tar.gz"
+      },
+      {
+        "name": "kaldi-decoder",
+        "sha256": "05ff4b0350eb6e18f670d0c78903b3c5dab436e4321dffd90ef14f26ea6d7c85",
+        "source": "https://github.com/k2-fsa/kaldi-decoder/archive/refs/tags/v0.6.5.tar.gz"
+      },
+      {
+        "name": "kaldi-hmm-gmm",
+        "sha256": "8bf0e2e13fe9f2a8d24ac6cc8ec74baba2e7d97dbe75da6b2733b0733b02d59b",
+        "source": "https://github.com/csukuangfj/kaldi-hmm-gmm/archive/refs/tags/v1.4.0.tar.gz"
+      },
+      {
+        "name": "kaldi-native-fbank",
+        "sha256": "ac3dd6f752a26833bbd64039ef2e96c3bbbc3499f34e97436523fac755aff6f9",
+        "source": "https://github.com/csukuangfj/kaldi-native-fbank/archive/refs/tags/v1.24.0.tar.gz"
+      },
+      {
+        "name": "kaldi-native-io",
+        "sha256": "8c0eadd3aa2d9cafe62e82c2e3075a57bc41cac7e83f9553671413f07b070426",
+        "source": "https://github.com/csukuangfj/kaldi_native_io/archive/refs/tags/v1.23.2.tar.gz"
+      },
+      {
+        "name": "kaldifst",
+        "sha256": "8007cfde794f6c5e287d0e5e22753c1cf3503c9b02512fbcd6dc5d75e5b41fa2",
+        "source": "https://github.com/k2-fsa/kaldifst/archive/refs/tags/v1.9.2.tar.gz"
+      },
+      {
+        "name": "kissfft",
+        "sha256": "497103e664168ebe39580b757adbe616f6cf85a16572af581ca7bc42d0ab13fd",
+        "source": "https://github.com/mborgerding/kissfft/archive/febd4caeed32e33ad8b2e0bb5ea77542c40f18ec.zip"
+      },
+      {
+        "name": "openfst",
+        "sha256": "9ea090fd9b17cf4edfbc47ab49f0645d1b70eb48cd21047c1897509c379a9ef1",
+        "source": "https://github.com/csukuangfj/openfst/archive/refs/tags/v1.8.5-2026-11-21.tar.gz"
+      },
+      {
+        "name": "simple-sentencepiece",
+        "sha256": "1748a822060a35baa9f6609f84efc8eb54dc0e74b9ece3d82367b7119fdc75af",
+        "source": "https://github.com/pkufool/simple-sentencepiece/archive/refs/tags/v0.7.tar.gz"
+      },
+      {
+        "name": "utf8proc",
+        "sha256": "f564011d38b2888d583d510b08e69ffa15aa117155db1b9b49ef1dfe1fa25111",
+        "source": "https://github.com/JuliaStrings/utf8proc/archive/refs/tags/v2.12.0.tar.gz"
+      }
     ],
-    "windows-x86_64": [
-      {"name": "kaldi-decoder-core.lib", "bytes": 10627144, "sha256": "533769c23760eaacc55f2ef6d70f622ccc3dd28eda76fb32a6507a29ec65d637"},
-      {"name": "kaldi-hmm-gmm-core.lib", "bytes": 15134052, "sha256": "2de70ca4ac2d210d544484175561e6c92ea0bf324149c93d1c0cd5de0035c1e7"},
-      {"name": "kaldi-native-fbank-core.lib", "bytes": 4034762, "sha256": "b5d6afce7f9bf1f3eed240c3dd0802f20d758ed306abecf25cd0fac78526b67c"},
-      {"name": "kaldi-native-io-core.lib", "bytes": 5031830, "sha256": "df59599b2554f11e1216eb58a1bb73bf8154990b6c8411196172a63db93a1fc6"},
-      {"name": "kissfft-float.lib", "bytes": 38794, "sha256": "a48024aa433f5028a70b97729ccbfd8a364a2c203cdd1e2e631c4cb6ff4b1516"},
-      {"name": "onnxruntime.lib", "bytes": 944135846, "sha256": "27f6f652f1e297b107f7a350d03d56f915351ef0dca90d1e2153cb3af39c3b0d"},
-      {"name": "sherpa-onnx-c-api.lib", "bytes": 1867256, "sha256": "2bf8cdb402e195f06a7cc3fdf400b4078eaaef2ad5122d5751ab7ce2653fe38a"},
-      {"name": "sherpa-onnx-core.lib", "bytes": 70653156, "sha256": "fac5b3bba8fb738eda9b6561c3244aa42bf0b206dfbffff73c0a87b6cc3d632d"},
-      {"name": "sherpa-onnx-cxx-api.lib", "bytes": 702212, "sha256": "498355c53a9c19c77d39a5d1f6f74a3623fed3b476d8026ef9b7c45608e3f00b"},
-      {"name": "sherpa-onnx-fst.lib", "bytes": 13558416, "sha256": "23e4220f7e78db5f7c5c48618199dfa8af985fb35acb85d7b0ce42a997b05d7a"},
-      {"name": "sherpa-onnx-fstfar.lib", "bytes": 601188, "sha256": "78ad8f1f467de131ca6bd8eec817406e7b3f79e8df04d78729a0b328fd63f243"},
-      {"name": "sherpa-onnx-kaldifst-core.lib", "bytes": 23055530, "sha256": "3ac49dd9cb802e94fa906d016a7bc24fa63a012703c076cbc012313943bfd429"},
-      {"name": "ssentencepiece_core.lib", "bytes": 823190, "sha256": "4d4c2b98e2cba50d460822fa490b3150cd112ca0ec6f446632a28f8d49accddf"},
-      {"name": "utf8proc.lib", "bytes": 373106, "sha256": "ea4c79cff221b329827ba5c1d4883882b839ea4cd3201a217ccb7bdca55ad695"}
+    "linux-x86_64": [
+      {
+        "name": "onnxruntime",
+        "sha256": "2b2b1aad4189e1aa4a8843802d808f74f3b5e184064714d76c7af3375376bca0",
+        "source": "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-linux-x64-static_lib-1.32.0-glibc2_17.zip"
+      }
     ],
     "macos-aarch64": [
-      {"name": "libkaldi-decoder-core.a", "bytes": 2204400, "sha256": "ab058144df6041c11edd47a696a3f19749c4e5f28c82bb0d60392f328111e707"},
-      {"name": "libkaldi-hmm-gmm-core.a", "bytes": 2123904, "sha256": "a07ce1bd2712101f41ca434408873878b838ff2e0de99a556f5fac4c58078fd3"},
-      {"name": "libkaldi-native-fbank-core.a", "bytes": 574656, "sha256": "5bce74278e4708f9372c33036cc1643d4cb61e07a536f82ddd907aceda3f608e"},
-      {"name": "libkaldi-native-io-core.a", "bytes": 669960, "sha256": "31fc39925f09cb8c0a88deaf2b9520ebdff7b811d1248f8aed8d082176e1f0b9"},
-      {"name": "libkissfft-float.a", "bytes": 20112, "sha256": "41e924e70098b1c7c63c187f15ae8dba2bd9718d7d88997ad9b3de14f0697f41"},
-      {"name": "libonnxruntime.a", "bytes": 75070504, "sha256": "589e781d544d85267be5d7e74eae68fddd40ba41bf27e9961f867378170f8802"},
-      {"name": "libsherpa-onnx-c-api.a", "bytes": 400160, "sha256": "4e91fc0cabca0b106b9b20977e56c02abbedbb85da0e20b7be6f329285a48a16"},
-      {"name": "libsherpa-onnx-core.a", "bytes": 15286888, "sha256": "e3db070685a867af736137da0a6dde4789616f0a350db8b90a373a9b3c847c54"},
-      {"name": "libsherpa-onnx-cxx-api.a", "bytes": 163144, "sha256": "578fc6b0b4759d6ac536aa29b54f86ca77173537cc02cbbe141c5f7b322f3a12"},
-      {"name": "libsherpa-onnx-fst.a", "bytes": 2535400, "sha256": "52036ff3df7fa935724fe7969caa17ca1312c7e0bcb549405e421f4d97898f6c"},
-      {"name": "libsherpa-onnx-fstfar.a", "bytes": 55920, "sha256": "38607b1f5c3d6d9c6b6c8e1cea6517f15a4f42f6ae58a573080dc417dbb0356e"},
-      {"name": "libsherpa-onnx-kaldifst-core.a", "bytes": 1585872, "sha256": "b412bea869588b199ffb8477cb504712b924b7cc5b87b4534f7a07af36327d84"},
-      {"name": "libsherpa-onnx-portaudio_static.a", "bytes": 124128, "sha256": "4db6ffd7d270da220ae681d95dca3bbc077cb9aba4873b359ba02f51093010c8"},
-      {"name": "libssentencepiece_core.a", "bytes": 151000, "sha256": "433245b5a9df5fe0c3b255772676bc739e5013021335043debd528813187fbcc"},
-      {"name": "libutf8proc.a", "bytes": 358496, "sha256": "452b2bd7e1a9db1f93019a8c77bf9282841842e96135b129b21727792856eba3"}
+      {
+        "name": "onnxruntime",
+        "sha256": "29a8e32619a9b2b227d4e19429d0c2a50dafa3f1b624b125a63fcab3d162ba7a",
+        "source": "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-osx-arm64-static_lib-1.32.0.zip"
+      }
     ],
     "macos-x86_64": [
-      {"name": "libkaldi-decoder-core.a", "bytes": 2299272, "sha256": "530f228d038325172c3deae49070de71673a937af08faa0ac7ff10b87938dd33"},
-      {"name": "libkaldi-hmm-gmm-core.a", "bytes": 2163856, "sha256": "aeba677ac74538afc7f33e3283415d9507654c590b589e47baea9d62352afd0a"},
-      {"name": "libkaldi-native-fbank-core.a", "bytes": 621304, "sha256": "c75691eaaa4fbd0b8701540ea0bc07a7c1284754f2726ce3adce72da5c075656"},
-      {"name": "libkaldi-native-io-core.a", "bytes": 656192, "sha256": "80a35fe0475124de3c1f4d198925dee910853ca177cbccac4d075ed28821c8c0"},
-      {"name": "libkissfft-float.a", "bytes": 26752, "sha256": "72d20d35c01099d448011579ac822389a0d3c18f1465624a850b1e2398d2a91a"},
-      {"name": "libonnxruntime.a", "bytes": 78712160, "sha256": "dd32fb6ae491a3e893cc8a8f57028483b435c26370aba23cce75b2db4aa56b77"},
-      {"name": "libsherpa-onnx-c-api.a", "bytes": 405408, "sha256": "6b6781d768a97eb8685c8cb9d6a987086730db9c1158f4a353cc39d7e8fe5fd4"},
-      {"name": "libsherpa-onnx-core.a", "bytes": 16087648, "sha256": "e293c406634a89b86e89ba325094da1a9d7e47add966affd1e32485bb6a6367f"},
-      {"name": "libsherpa-onnx-cxx-api.a", "bytes": 179992, "sha256": "98bc55db64af04318ca70cab21d8013fbf5fc5a887b1234aadb2e2c75b50f374"},
-      {"name": "libsherpa-onnx-fst.a", "bytes": 2739864, "sha256": "8ac3d1c99c3d3335f8ff486fc9e7b84c6e8a361db1d462fcd4d84059286f2c02"},
-      {"name": "libsherpa-onnx-fstfar.a", "bytes": 62152, "sha256": "4028683a99549af888b7b6c563c8e4df128cc6fefae000a2dec91c66533eb727"},
-      {"name": "libsherpa-onnx-kaldifst-core.a", "bytes": 1611680, "sha256": "6aae3d810448d33a322dcf215934e28fd80305bab7f1c2ef1bd02a7f8b40a9fd"},
-      {"name": "libsherpa-onnx-portaudio_static.a", "bytes": 136104, "sha256": "e739728a6df68a520d415af52f4ffc560339cbfcdf23950833f7508e6a64f68f"},
-      {"name": "libssentencepiece_core.a", "bytes": 157664, "sha256": "0ff5291ddd2e8a9f6091135de1b67336c7980479fe1656bde4c2fbba81046ede"},
-      {"name": "libutf8proc.a", "bytes": 359568, "sha256": "446d0cc422457ecf1b0f808116b58aaa41448e82b7d78d7330b2f2497c979050"}
+      {
+        "name": "onnxruntime",
+        "sha256": "505e3b4944a24628d0f0416f72d9114713838bc6f4b215cbf5ae72620bb16f51",
+        "source": "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-osx-x86_64-static_lib-1.32.0.zip"
+      }
+    ],
+    "windows-x86_64": [
+      {
+        "name": "onnxruntime",
+        "sha256": "f4405f6b18ac08b20f16da437053c6edefb42b655a66cfe803d318de36c75e90",
+        "source": "https://github.com/csukuangfj/onnxruntime-libs/releases/download/v1.32.0/onnxruntime-win-x64-static_lib-MT-Release-1.32.0.tar.bz2"
+      }
     ]
-  },
-  "source_archives": {
-    "linux-x86_64": {
-      "name": "sherpa-onnx-v2.0.3-linux-x64-static-lib.tar.bz2",
-      "bytes": 24301893,
-      "sha256": "f927e695d29b8c7ea3fda97eed215204b210fd57f9faf990a93377bac098ad57",
-      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-linux-x64-static-lib.tar.bz2"
-    },
-    "windows-x86_64": {
-      "name": "sherpa-onnx-v2.0.3-win-x64-static-MT-Release-lib.tar.bz2",
-      "bytes": 127590743,
-      "sha256": "2dfaeacf899e8d21584caab54a55933b481b5dccbb3615e92daecc6f0618e781",
-      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-win-x64-static-MT-Release-lib.tar.bz2"
-    },
-    "macos-aarch64": {
-      "name": "sherpa-onnx-v2.0.3-osx-arm64-static-lib.tar.bz2",
-      "bytes": 22092534,
-      "sha256": "c86468ad8f79b679550f0865cc1a67747f58b8cc8780623ed7d8367fd4b541a3",
-      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-osx-arm64-static-lib.tar.bz2"
-    },
-    "macos-x86_64": {
-      "name": "sherpa-onnx-v2.0.3-osx-x64-static-lib.tar.bz2",
-      "bytes": 21611475,
-      "sha256": "aa2669f175bc3b496788308e211e1bbb792ca7ba654f79db69bf20bef1d597a0",
-      "source": "https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.3/sherpa-onnx-v2.0.3-osx-x64-static-lib.tar.bz2"
-    }
   },
   "shared_libraries": {
     "llama": {

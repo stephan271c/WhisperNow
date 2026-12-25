@@ -5,7 +5,7 @@ The local cleanup model runs in process on llama.cpp's public C API. The app ope
 shared libraries at run time from its `llama/` resources (`Contents/Frameworks` on macOS).
 Only the files `native-allowlist.json` lists under `shared_libraries.llama` are extracted,
 each renamed to the name the loader expects (the library's soname), and each must match its
-pinned size and SHA-256. Their license files are staged by `stage_native_dependencies.py`.
+pinned size and SHA-256. Their license files are checked by `check_native_dependencies.py`.
 
 On Windows the release's DLLs import the Visual C++ runtime, which a fresh Windows lacks.
 The allowlist names those DLLs under `msvc_runtime`; they are copied into `llama/`, where
@@ -29,7 +29,7 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from stage_native_dependencies import DEFAULT_ALLOWLIST, PLATFORMS, fetch, matches_pin
+from check_native_dependencies import DEFAULT_ALLOWLIST, PLATFORMS, fetch, matches_pin
 
 
 def load_pins(path: Path, platform: str) -> tuple[dict, list[dict], list[str]]:
