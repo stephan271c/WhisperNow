@@ -75,6 +75,7 @@ it up.
 | Parakeet Unified 0.6B | English | 663 MB |
 | Parakeet TDT v3 0.6B | 25 European languages | 672 MB |
 | Parakeet TDT 110M | English | 108 MB |
+| Cohere Transcribe 2.0 Nano | 14 languages | 955 MB |
 | SenseVoice Small | Chinese, Cantonese, English, Japanese, Korean | 240 MB |
 | Qwen3-ASR 0.6B | 30 languages | 987 MB |
 | Whisper Distil Large v3.5 | English | 984 MB |
