@@ -37,7 +37,7 @@ fn manual_parakeet_fixture_matches_documented_text() {
         .load(&ResolvedModel { definition, root })
         .expect("load Parakeet");
     let transcript = engine
-        .transcribe(wave.samples())
+        .transcribe(wave.samples(), &[])
         .expect("transcribe fixture");
     assert_eq!(transcript.trim(), EXPECTED);
 }

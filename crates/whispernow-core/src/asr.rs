@@ -1,5 +1,5 @@
 use thiserror::Error;
-use whispernow_domain::ModelId;
+use whispernow_domain::{ModelId, VocabularyReplacement};
 
 use crate::ResolvedModel;
 
@@ -20,8 +20,13 @@ pub trait AsrEngine: Send {
     /// the previous model resident.
     fn load(&mut self, model: &ResolvedModel) -> Result<(), AsrError>;
 
-    /// Decodes one mono 16-kHz recording. A failure fails this call only.
-    fn transcribe(&mut self, samples: &[f32]) -> Result<String, AsrError>;
+    /// Decodes one mono 16-kHz recording, favouring the words in `vocabulary` if the model can be
+    /// steered. The rules themselves are not applied. A failure fails this call only.
+    fn transcribe(
+        &mut self,
+        samples: &[f32],
+        vocabulary: &[VocabularyReplacement],
+    ) -> Result<String, AsrError>;
 
     fn unload(&mut self);
 }
