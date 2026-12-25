@@ -72,6 +72,7 @@ backend.
 ```text
 press   -> the worker opens capture with the selected speech model
         -> while recording, VAD splits the audio at long pauses; each segment is decoded in order
+           (Parakeet models favour the names and terms in the vocabulary rules)
 release -> flush, wait for the last decodes, join the segment texts
         -> vocabulary replacements
         -> AI cleanup when on (local or cloud); any failure keeps the uncleaned text

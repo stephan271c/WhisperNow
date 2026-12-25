@@ -21,7 +21,8 @@ https://github.com/user-attachments/assets/db2b7bbd-20b9-4fef-b10c-1f225d799596
 - **Optional AI cleanup.** Removes filler words, false starts and self-corrections, and formats
   lists. Run one of WhisperNow's own cleanup models on your computer, or use OpenAI, Anthropic,
   Google Gemini, OpenRouter, Ollama or any other compatible service.
-- **Vocabulary.** Replacement rules fix names and terms the speech model gets wrong.
+- **Vocabulary.** Replacement rules fix names and terms the speech model gets wrong. Parakeet models
+  also listen for them.
 - **History.** Search past transcripts and copy them again.
 
 ## Privacy

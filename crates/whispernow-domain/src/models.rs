@@ -518,7 +518,8 @@ impl ModelRegistry {
     /// Leaderboard's 24 Jul 2026 snapshot; Parakeet Unified and `SenseVoice` are not listed and
     /// are placed by their WER relative to the listed models in `datagen asr-speed`. Speed is
     /// times real time with the app's recognizer settings on a Ryzen 9 8945HS, measured by
-    /// `datagen asr-speed` (training/README.md).
+    /// `datagen asr-speed` (training/README.md). It decodes Parakeet with greedy search, so those
+    /// speeds are scaled by what the app's beam search costs each model.
     fn build_builtin() -> Self {
         let mut models = vec![
             speech(
@@ -526,7 +527,7 @@ impl ModelRegistry {
                 "Parakeet TDT v2 0.6B (Int8)",
                 PARAKEET_V2_INT8.source(),
                 ENGLISH,
-                leaderboard(5.39, 27.5),
+                leaderboard(5.39, 20.6),
                 transducer(Precision::Int8),
             ),
             speech(
@@ -534,7 +535,7 @@ impl ModelRegistry {
                 "Parakeet TDT v2 0.6B (FP16)",
                 PARAKEET_V2_FP16.source(),
                 ENGLISH,
-                leaderboard(5.39, 20.9),
+                leaderboard(5.39, 12.1),
                 transducer(Precision::Fp16),
             ),
             speech(
@@ -542,7 +543,7 @@ impl ModelRegistry {
                 "Parakeet Unified 0.6B",
                 PARAKEET_UNIFIED.source(),
                 ENGLISH,
-                estimated(5.5, 25.0),
+                estimated(5.5, 10.0),
                 transducer(Precision::Int8),
             ),
             speech(
@@ -550,7 +551,7 @@ impl ModelRegistry {
                 "Parakeet TDT v3 0.6B",
                 PARAKEET_V3.source(),
                 PARAKEET_V3_LANGUAGES,
-                leaderboard(5.66, 25.9),
+                leaderboard(5.66, 21.2),
                 transducer(Precision::Int8),
             ),
             speech(
@@ -565,7 +566,7 @@ impl ModelRegistry {
                         .to_owned(),
                 }),
                 ENGLISH,
-                leaderboard(6.61, 84.4),
+                leaderboard(6.61, 57.4),
                 transducer(Precision::Int8),
             ),
             speech(

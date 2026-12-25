@@ -1,4 +1,5 @@
-"""CPU speed and English WER of each catalog speech model, decoded as the app does.
+"""CPU speed and English WER of each catalog speech model, decoded as the app does except for
+Parakeet: the app uses beam search, which drops sentences in this environment's sherpa-onnx 1.13.6.
 
 The audio is the probe's Kokoro dictations (`probe`), cut by the app's segmenter and decoded
 with the app's recognizer settings: CPU, four threads, greedy search, Whisper with automatic
