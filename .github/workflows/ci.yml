@@ -98,9 +98,26 @@ jobs:
         working-directory: apps/desktop
         run: cargo tauri build --no-bundle
 
-  macos:
-    name: macOS compile and test
-    runs-on: macos-15
+  other-platforms:
+    name: ${{ matrix.name }} compile and test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            platform: macos-aarch64
+            os: macos-15
+          - name: Intel macOS
+            platform: macos-x86_64
+            os: macos-15-intel
+          - name: Windows
+            platform: windows-x86_64
+            os: windows-2025
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        # Windows' default pwsh checks only a step's last exit code.
+        shell: bash
 
     steps:
       - uses: actions/checkout@v7
@@ -118,7 +135,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: target/sherpa-onnx-prebuilt
-          key: sherpa-onnx-macos-15-${{ hashFiles('vendor/sherpa-onnx-sys/build.rs') }}
+          key: sherpa-onnx-${{ matrix.os }}-${{ hashFiles('vendor/sherpa-onnx-sys/build.rs') }}
 
       - name: Run Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
@@ -127,4 +144,4 @@ jobs:
         run: cargo test --workspace
 
       - name: Check the commit and archives sherpa-onnx was compiled from
-        run: python3 scripts/check_native_dependencies.py --platform macos-aarch64
+        run: python3 scripts/check_native_dependencies.py --platform ${{ matrix.platform }}
