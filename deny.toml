@@ -31,4 +31,6 @@ allow = [
 [sources]
 unknown-registry = "deny"
 unknown-git = "deny"
+allow-git = ["https://github.com/1Password/arboard"]
+required-git-spec = "rev"
 allow-registry = ["https://github.com/rust-lang/crates.io-index"]

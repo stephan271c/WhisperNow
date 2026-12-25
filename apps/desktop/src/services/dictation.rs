@@ -726,7 +726,7 @@ impl Worker {
             && !recording.cancellation.is_cancelled()
         {
             for samples in recording.sink.segments_after(recording.decoded.len()) {
-                let Ok(text) = self.recognize(&samples, &recording.cancellation) else {
+                let Ok(text) = self.recognize(&recording, &samples) else {
                     recording.live_failed = true;
                     break;
                 };
@@ -748,7 +748,7 @@ impl Worker {
         }
         let mut decoded = std::mem::take(&mut recording.decoded);
         for segment in segments.iter().skip(decoded.len()) {
-            decoded.push(self.recognize(&samples[segment.range()], &recording.cancellation)?);
+            decoded.push(self.recognize(recording, &samples[segment.range()])?);
         }
         Ok(decoded)
     }
@@ -767,20 +767,23 @@ impl Worker {
             .map_err(|_| DecodeFailure::Failed)?;
         segments
             .iter()
-            .map(|segment| self.recognize(&samples[segment.range()], &recording.cancellation))
+            .map(|segment| self.recognize(recording, &samples[segment.range()]))
             .collect()
     }
 
     fn recognize(
         &mut self,
+        recording: &Recording,
         samples: &[f32],
-        cancellation: &CancellationToken,
     ) -> Result<String, DecodeFailure> {
-        if cancellation.is_cancelled() {
+        if recording.cancellation.is_cancelled() {
             return Err(DecodeFailure::Cancelled);
         }
         let started = Instant::now();
-        let result = catch_unwind(AssertUnwindSafe(|| self.engine.transcribe(samples)));
+        let vocabulary = &recording.settings.vocabulary;
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            self.engine.transcribe(samples, vocabulary)
+        }));
         tracing::info!(
             stage = "segment_asr",
             duration_ms = started.elapsed().as_secs_f64() * 1_000.0,
@@ -798,7 +801,7 @@ impl Worker {
                 self.replace_engine();
                 Err(DecodeFailure::Failed)
             }
-            Ok(_) if cancellation.is_cancelled() => Err(DecodeFailure::Cancelled),
+            Ok(_) if recording.cancellation.is_cancelled() => Err(DecodeFailure::Cancelled),
             Ok(Ok(result)) => Ok(result),
             Ok(Err(error)) => {
                 tracing::warn!(%error, "the speech recognizer failed");

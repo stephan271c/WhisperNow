@@ -14,6 +14,7 @@ mod opener;
 mod paste_delivery;
 mod paste_keys;
 mod paths;
+mod phrase_boost;
 mod settings_store;
 mod sqlite_history;
 mod voice_activity;

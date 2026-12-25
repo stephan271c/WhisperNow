@@ -215,6 +215,30 @@ fn clipboard_error(error: Error) -> NativePasteError {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    #[ignore = "replaces the clipboard; run with xclip on an isolated X11 display such as Xvfb"]
+    fn x11_serves_the_transcript_under_both_utf8_mime_names() {
+        // Reading through the owner can succeed even when an external client gets no data.
+        let mut clipboard = NativeClipboard::connect().expect("connect to X11");
+        let transcript = "Café — 東京";
+        clipboard.write_text(transcript).expect("write transcript");
+
+        for (target, expected) in [
+            ("UTF8_STRING", transcript),
+            ("text/plain;charset=utf-8", transcript),
+            ("text/plain;charset=UTF-8", transcript),
+            ("x-kde-passwordManagerHint", "secret"),
+        ] {
+            let read = std::process::Command::new("xclip")
+                .args(["-out", "-selection", "clipboard", "-target", target])
+                .output()
+                .expect("run xclip");
+            assert!(read.status.success(), "could not read {target}");
+            assert_eq!(read.stdout, expected.as_bytes(), "{target}");
+        }
+    }
+
     #[test]
     fn a_copied_image_wins_over_html_that_restores_no_text() {
         let browser_image =

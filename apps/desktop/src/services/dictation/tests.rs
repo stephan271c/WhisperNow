@@ -19,7 +19,7 @@ use whispernow_core::{
 use whispernow_domain::ipc::SetApiKeyRequest;
 use whispernow_domain::{
     ApiKey, AppError, EntryStatus, ErrorCategory, HistoryEntry, HistoryFilter, HistoryPageRequest,
-    LlmProvider, ModelId, ModelRegistry, SettingChange, Settings,
+    LlmProvider, ModelId, ModelRegistry, SettingChange, Settings, VocabularyReplacement,
 };
 use whispernow_platform::{AppPaths, MemoryCredentialStore, ModelStore};
 
@@ -45,6 +45,8 @@ struct Script {
     /// Texts the next decodes return, before they fall back to [`TRANSCRIPT`].
     texts: Mutex<VecDeque<&'static str>>,
     decodes: AtomicUsize,
+    /// What the last decode was asked to favour.
+    vocabulary: Mutex<Vec<VocabularyReplacement>>,
     /// When set, the next decode reports that it started and waits to be released.
     hold: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
     hold_load: Mutex<Option<(mpsc::Sender<()>, mpsc::Receiver<()>)>>,
@@ -71,7 +73,12 @@ impl AsrEngine for ScriptedAsr {
         Ok(())
     }
 
-    fn transcribe(&mut self, _samples: &[f32]) -> Result<String, AsrError> {
+    fn transcribe(
+        &mut self,
+        _samples: &[f32],
+        vocabulary: &[VocabularyReplacement],
+    ) -> Result<String, AsrError> {
+        *self.script.vocabulary.lock().expect("vocabulary") = vocabulary.to_vec();
         self.script.decodes.fetch_add(1, Ordering::SeqCst);
         let hold = self.script.hold.lock().expect("hold").take();
         if let Some((entered, release)) = hold {
@@ -407,9 +414,7 @@ fn vocabulary_that_empties_a_transcript_clears_the_last_transcript() {
     fixture
         .settings
         .edit(|settings| {
-            settings.vocabulary_replacements = vec![whispernow_domain::VocabularyReplacement::new(
-                TRANSCRIPT, " ",
-            )];
+            settings.vocabulary_replacements = vec![VocabularyReplacement::new(TRANSCRIPT, " ")];
             Ok(())
         })
         .expect("save vocabulary");
@@ -422,6 +427,27 @@ fn vocabulary_that_empties_a_transcript_clears_the_last_transcript() {
     assert_eq!(history.len(), 1);
     assert_eq!(history[0].raw_text.as_deref(), Some(TRANSCRIPT));
     assert_eq!(history[0].cleaned_text.as_deref(), Some(" "));
+}
+
+#[test]
+fn the_recognizer_is_told_the_vocabulary_of_the_dictation() {
+    let fixture = Fixture::new();
+    let rules = vec![VocabularyReplacement::new("clawed", "Claude")];
+    fixture
+        .settings
+        .edit(|settings| {
+            settings.vocabulary_replacements.clone_from(&rules);
+            Ok(())
+        })
+        .expect("save vocabulary");
+    fixture.start();
+    fixture.dictation.stop().expect("stop");
+
+    assert_eq!(fixture.settled(), Phase::Idle);
+    assert_eq!(
+        *fixture.script.vocabulary.lock().expect("vocabulary"),
+        rules
+    );
 }
 
 #[test]
@@ -755,10 +781,8 @@ fn a_dictation_cleaned_by_the_local_model_drafts_from_the_transcript() {
         .edit(|settings| {
             settings.cleanup_enabled = true;
             settings.llm_provider = LlmProvider::LocalCleanup;
-            settings.vocabulary_replacements = vec![whispernow_domain::VocabularyReplacement::new(
-                "worker",
-                "WhisperNow team",
-            )];
+            settings.vocabulary_replacements =
+                vec![VocabularyReplacement::new("worker", "WhisperNow team")];
             Ok(settings.clone())
         })
         .expect("save settings");

@@ -10,11 +10,22 @@ use whispernow_core::{
     asr::{AsrEngine, AsrError},
     audio::TARGET_SAMPLE_RATE,
 };
-use whispernow_domain::{ModelId, ModelLayout};
+use whispernow_domain::{ModelId, ModelLayout, VocabularyReplacement};
+
+use crate::phrase_boost::WordPieces;
 
 const THREAD_COUNT: i32 = 4;
 const TRANSDUCER_FEATURE_DIM: i32 = 80;
 const GREEDY_SEARCH: &str = "greedy_search";
+/// The only transducer search that can favour phrases.
+const BEAM_SEARCH: &str = "modified_beam_search";
+/// Measured with 5 to 35 rules. At 2, about twice as many words outside the rules changed, and at 3
+/// names from the rules turned up in ordinary speech.
+const HOTWORDS_SCORE: f32 = 1.5;
+/// Added for each piece beam search writes. Without it the search can skip a sentence after a pause:
+/// Parakeet v3 lost one in 5 of 40 test dictations, and v2 in 1 of 160. 0.15 kept them all; 0.5 put
+/// stray full stops into v2's text.
+const LENGTH_REWARD: &str = "0.25";
 /// A 28 s segment is about 364 audio tokens, more than sherpa-onnx's default 512-token budget
 /// leaves room for with the text.
 const QWEN3_ASR_MAX_TOTAL_TOKENS: i32 = 1024;
@@ -22,24 +33,56 @@ const QWEN3_ASR_MAX_NEW_TOKENS: i32 = 256;
 
 #[derive(Default)]
 pub struct SherpaAsrEngine {
-    loaded: Option<(ModelId, OfflineRecognizer)>,
+    loaded: Option<LoadedModel>,
+}
+
+struct LoadedModel {
+    id: ModelId,
+    recognizer: OfflineRecognizer,
+    /// Set for transducers, which can favour phrases.
+    word_pieces: Option<WordPieces>,
 }
 
 impl AsrEngine for SherpaAsrEngine {
     fn loaded_model_id(&self) -> Option<&ModelId> {
-        self.loaded.as_ref().map(|(model_id, _)| model_id)
+        self.loaded.as_ref().map(|model| &model.id)
     }
 
     fn load(&mut self, model: &ResolvedModel) -> Result<(), AsrError> {
         let recognizer =
             OfflineRecognizer::create(&recognizer_config(model)?).ok_or(AsrError::LoadFailed)?;
-        self.loaded = Some((model.definition.id.clone(), recognizer));
+        let word_pieces = match &model.definition.layout {
+            ModelLayout::Transducer { tokens, .. } => {
+                Some(WordPieces::read(&model.root.join(tokens)).map_err(|_| AsrError::LoadFailed)?)
+            }
+            _ => None,
+        };
+        self.loaded = Some(LoadedModel {
+            id: model.definition.id.clone(),
+            recognizer,
+            word_pieces,
+        });
         Ok(())
     }
 
-    fn transcribe(&mut self, samples: &[f32]) -> Result<String, AsrError> {
-        let (_, recognizer) = self.loaded.as_ref().ok_or(AsrError::TranscriptionFailed)?;
-        let stream = recognizer.create_stream();
+    fn transcribe(
+        &mut self,
+        samples: &[f32],
+        vocabulary: &[VocabularyReplacement],
+    ) -> Result<String, AsrError> {
+        let LoadedModel {
+            recognizer,
+            word_pieces,
+            ..
+        } = self.loaded.as_ref().ok_or(AsrError::TranscriptionFailed)?;
+        let stream = match word_pieces {
+            Some(pieces) => {
+                let stream = recognizer.create_stream_with_hotwords(&pieces.hotwords(vocabulary));
+                stream.set_option("length_reward", LENGTH_REWARD);
+                stream
+            }
+            None => recognizer.create_stream(),
+        };
         stream.accept_waveform(TARGET_SAMPLE_RATE.cast_signed(), samples);
         recognizer.decode(&stream);
         Ok(stream
@@ -73,6 +116,8 @@ fn recognizer_config(model: &ResolvedModel) -> Result<OfflineRecognizerConfig, A
                 joiner: Some(path(joiner)?),
             };
             config.model_config.model_type = Some("nemo_transducer".to_owned());
+            config.decoding_method = Some(BEAM_SEARCH.to_owned());
+            config.hotwords_score = HOTWORDS_SCORE;
             config.feat_config.sample_rate = TARGET_SAMPLE_RATE.cast_signed();
             config.feat_config.feature_dim = TRANSDUCER_FEATURE_DIM;
         }

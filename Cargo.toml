@@ -20,7 +20,9 @@ authors = ["WhisperNow contributors"]
 repository = "https://github.com/stephan271c/WhisperNow"
 
 [workspace.dependencies]
-arboard = { version = "=3.7.0", default-features = false, features = ["image-data"] }
+# arboard 3.7.0 advertises two UTF-8 MIME targets on X11 but serves neither.
+# Use a crates.io release again once it includes 1Password/arboard#261.
+arboard = { git = "https://github.com/1Password/arboard", rev = "a7e55607b717f1aef7a080ace19cfb9daf1a28fb", default-features = false, features = ["image-data"] }
 ashpd = { version = "=0.14.3", default-features = false, features = ["tokio", "tracing"] }
 base64 = "=0.23.1"
 bzip2 = "=0.6.1"
