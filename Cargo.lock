@@ -7835,7 +7835,7 @@ checksum = "a28ac98ddc8b9274cb41bb4d9d4d5c425b6020c50c46f25559911905610b4a88"
 
 [[package]]
 name = "whispernow-core"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "rubato",
  "serde_json",
@@ -7848,7 +7848,7 @@ dependencies = [
 
 [[package]]
 name = "whispernow-desktop"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "ashpd",
  "futures-util",
@@ -7876,7 +7876,7 @@ dependencies = [
 
 [[package]]
 name = "whispernow-domain"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "serde",
  "serde_json",
@@ -7886,14 +7886,14 @@ dependencies = [
 
 [[package]]
 name = "whispernow-input-helper"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "libc",
 ]
 
 [[package]]
 name = "whispernow-platform"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "apple-native-keyring-store",
  "arboard",
@@ -7942,7 +7942,7 @@ dependencies = [
 
 [[package]]
 name = "whispernow-ui"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "dioxus",
  "dioxus-html",
@@ -7961,7 +7961,7 @@ dependencies = [
 
 [[package]]
 name = "whispernow-update-signature"
-version = "0.2.2"
+version = "0.2.3"
 dependencies = [
  "base64 0.23.1",
  "minisign-verify",
