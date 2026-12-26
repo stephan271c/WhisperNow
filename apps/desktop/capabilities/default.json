@@ -49,6 +49,7 @@
     "allow-clear-data",
     "allow-suspend-shortcuts",
     "allow-resume-shortcuts",
+    "allow-report-page-crash",
     "allow-get-update-state",
     "allow-check-for-updates",
     "allow-dismiss-update",

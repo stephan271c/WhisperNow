@@ -285,6 +285,12 @@ mod wasm {
         #[wasm_bindgen(js_name = applyTheme)]
         pub(crate) fn apply_theme(theme: Option<&str>);
 
+        #[wasm_bindgen(js_name = reportPageCrash)]
+        pub(crate) fn report_page_crash(message: &str);
+
+        #[wasm_bindgen(js_name = reportTraps)]
+        pub(crate) fn report_traps();
+
         #[wasm_bindgen(js_name = markOpaqueWindow)]
         pub(crate) fn mark_opaque_window();
 

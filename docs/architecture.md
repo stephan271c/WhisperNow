@@ -67,6 +67,12 @@ Shortcut registration, which can wait minutes for the user to answer a portal di
 worker thread. On shutdown, the app waits for running commands to finish before it releases the
 backend.
 
+**A crashed page is logged and reloaded.** A Rust panic or a WebAssembly trap in a window's page
+leaves the window visible but dead to clicks and keys, while dictation carries on. The page
+(`report_crashes` in `apps/ui`) sends the message, with the source line for a panic, to the
+desktop, which logs it and tells the page to reload (`gateway::page_crash`). If the page crashes
+again within 30 seconds of a reload, it stays as it is.
+
 ## Dictation flow
 
 ```text

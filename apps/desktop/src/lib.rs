@@ -88,6 +88,7 @@ registered_commands![
     commands::clear_data,
     commands::suspend_shortcuts,
     commands::resume_shortcuts,
+    commands::report_page_crash,
     updater::get_update_state,
     updater::check_for_updates,
     updater::dismiss_update,
@@ -360,16 +361,12 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if let Err(error) = window.hide() {
         tracing::warn!(%error, label, "window could not be hidden");
     }
-    // A hidden window cannot finish a shortcut capture, so global
-    // shortcuts must not stay suspended on its behalf.
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn(async move {
         let Some(state) = app.try_state::<Gateway>() else {
             return;
         };
-        if let Err(error) = state.set_shortcut_capture(false).await {
-            tracing::warn!(code = error.code, "shortcuts could not be resumed");
-        }
+        state.abandon_shortcut_capture().await;
     });
 }
 

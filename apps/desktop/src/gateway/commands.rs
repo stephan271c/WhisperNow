@@ -45,6 +45,15 @@ pub(crate) async fn resume_shortcuts(state: tauri::State<'_, Gateway>) -> Result
 }
 
 #[tauri::command]
+pub(crate) async fn report_page_crash(
+    request: String,
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Gateway>,
+) -> Result<bool, AppError> {
+    Ok(state.page_crashed(window.label(), &request).await)
+}
+
+#[tauri::command]
 pub(crate) async fn set_api_key(
     request: SetApiKeyRequest,
     state: tauri::State<'_, Gateway>,

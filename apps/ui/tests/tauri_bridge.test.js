@@ -58,6 +58,102 @@ test("a command without input is invoked without a request argument", async () =
   }
 });
 
+// A page reports only its first crash, so each case loads the bridge afresh.
+let pages = 0;
+async function loadPage(reload, calls) {
+  const listeners = new Map();
+  globalThis.window = {
+    __TAURI__: {
+      core: {
+        invoke: async (command, payload) => {
+          calls.push({ command, payload });
+          return reload;
+        },
+      },
+      event: {},
+      window: {},
+    },
+    addEventListener: (name, listener) => listeners.set(name, listener),
+    location: { reload: () => calls.push("reload") },
+  };
+  const bridge = await import(`../public/tauri_bridge.js?page=${++pages}`);
+  return { bridge, dispatch: (name, event) => listeners.get(name)(event) };
+}
+
+const crashReport = (message) => ({
+  command: "report_page_crash",
+  payload: { request: message },
+});
+
+test("a crashed page is reported and reloads only when the desktop says so", async () => {
+  for (const reload of [true, false]) {
+    const calls = [];
+    const { bridge } = await loadPage(reload, calls);
+
+    bridge.reportPageCrash("panicked at src/lib.rs:1:1");
+    await new Promise(setImmediate);
+
+    const report = crashReport("panicked at src/lib.rs:1:1");
+    assert.deepEqual(calls, reload ? [report, "reload"] : [report]);
+  }
+});
+
+test("a trap that skips the panic hook is reported", async () => {
+  const trap = new WebAssembly.RuntimeError("Out of bounds memory access");
+  for (const [name, event] of [
+    ["error", { error: trap }],
+    ["unhandledrejection", { reason: trap }],
+  ]) {
+    const calls = [];
+    const { bridge, dispatch } = await loadPage(true, calls);
+    bridge.reportTraps();
+
+    dispatch(name, event);
+    await new Promise(setImmediate);
+
+    assert.deepEqual(calls, [
+      crashReport("RuntimeError: Out of bounds memory access"),
+      "reload",
+    ]);
+  }
+});
+
+test("a panic is reported once, not again as the trap that ends it", async () => {
+  const calls = [];
+  const { bridge, dispatch } = await loadPage(false, calls);
+  bridge.reportTraps();
+
+  bridge.reportPageCrash("panicked at src/lib.rs:1:1");
+  dispatch("error", { error: new WebAssembly.RuntimeError("unreachable") });
+  await new Promise(setImmediate);
+
+  assert.deepEqual(calls, [crashReport("panicked at src/lib.rs:1:1")]);
+});
+
+test("a JavaScript error is not a page crash", async () => {
+  const calls = [];
+  const { bridge, dispatch } = await loadPage(true, calls);
+  bridge.reportTraps();
+
+  dispatch("error", { error: new TypeError("not a function") });
+  dispatch("error", { error: null });
+  dispatch("unhandledrejection", { reason: "refused" });
+  await new Promise(setImmediate);
+
+  assert.deepEqual(calls, []);
+});
+
+test("a page crash without a desktop to report to throws nothing into the panic", async (context) => {
+  const { bridge } = await loadPage(true, []);
+  globalThis.window = {};
+  const logged = context.mock.method(console, "error", () => {});
+
+  assert.doesNotThrow(() => bridge.reportPageCrash("panicked"));
+  await new Promise(setImmediate);
+
+  assert.equal(logged.mock.callCount(), 1);
+});
+
 test("a request that is falsy but present is still sent", async () => {
   const invocations = [];
   installTauri(invocations);
