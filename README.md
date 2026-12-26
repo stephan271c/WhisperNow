@@ -76,6 +76,7 @@ it up.
 | Parakeet Unified 0.6B | English | 663 MB |
 | Parakeet TDT v3 0.6B | 25 European languages | 672 MB |
 | Parakeet TDT 110M | English | 108 MB |
+| Cohere Transcribe 2.0 Nano | 14 languages | 955 MB |
 | SenseVoice Small | Chinese, Cantonese, English, Japanese, Korean | 240 MB |
 | Qwen3-ASR 0.6B | 30 languages | 987 MB |
 | Whisper Distil Large v3.5 | English | 984 MB |
@@ -103,6 +104,9 @@ WhisperNow is written in Rust with [Tauri](https://tauri.app) and
 [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) and the cleanup models on
 [llama.cpp](https://github.com/ggml-org/llama.cpp). [docs/architecture.md](docs/architecture.md)
 explains how it fits together.
+
+The first build compiles sherpa-onnx, which needs Git, CMake and a C++ compiler and takes several
+minutes. [release/NATIVE_DEPENDENCIES.md](release/NATIVE_DEPENDENCIES.md) has the details.
 
 ## License
 

@@ -1,8 +1,9 @@
 use std::path::Path;
 
 use sherpa_onnx::{
-    OfflineQwen3ASRModelConfig, OfflineRecognizer, OfflineRecognizerConfig,
-    OfflineSenseVoiceModelConfig, OfflineTransducerModelConfig, OfflineWhisperModelConfig,
+    OfflineCohereTranscribeModelConfig, OfflineQwen3ASRModelConfig, OfflineRecognizer,
+    OfflineRecognizerConfig, OfflineSenseVoiceModelConfig, OfflineTransducerModelConfig,
+    OfflineWhisperModelConfig,
 };
 use whispernow_core::{
     ResolvedModel,
@@ -167,6 +168,21 @@ fn recognizer_config(model: &ResolvedModel) -> Result<OfflineRecognizerConfig, A
                 ..OfflineQwen3ASRModelConfig::default()
             };
         }
+        ModelLayout::CohereTranscribe {
+            encoder,
+            decoder,
+            tokens,
+        } => {
+            config.model_config.tokens = Some(path(tokens)?);
+            config.model_config.cohere_transcribe = OfflineCohereTranscribeModelConfig {
+                encoder: Some(path(encoder)?),
+                decoder: Some(path(decoder)?),
+                language: Some("auto".to_owned()),
+                // This model ignores both; sherpa-onnx warns when they are off.
+                use_punct: true,
+                use_itn: true,
+            };
+        }
         ModelLayout::Gguf { .. } => return Err(AsrError::LoadFailed),
     }
     Ok(config)
@@ -234,6 +250,19 @@ mod tests {
         assert_eq!(
             qwen3.model_config.qwen3_asr.tokenizer.as_deref(),
             Some(path_in("sherpa-onnx-qwen3-asr-0.6b-int8-2026-03-25", "tokenizer").as_str())
+        );
+
+        let cohere = recognizer_config(&model("sherpa-onnx-cohere-transcribe-2.0-nano-int8"))
+            .expect("cohere config");
+        assert_eq!(
+            cohere.model_config.cohere_transcribe.decoder.as_deref(),
+            Some(
+                path_in(
+                    "sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+                    "cohere-decoder.int8.onnx"
+                )
+                .as_str()
+            )
         );
 
         let sense_voice = recognizer_config(&model(

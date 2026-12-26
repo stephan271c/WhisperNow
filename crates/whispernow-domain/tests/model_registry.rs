@@ -104,7 +104,7 @@ fn each_model_has_the_artifacts_its_family_needs() {
                 }
                 assert!(has_artifact("tokens.txt"), "{id}");
             }
-            ModelFamily::Whisper => {
+            ModelFamily::Whisper | ModelFamily::CohereTranscribe => {
                 for suffix in ["encoder.int8.onnx", "decoder.int8.onnx", "tokens.txt"] {
                     assert!(has_artifact(suffix), "{id} {suffix}");
                 }

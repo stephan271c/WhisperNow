@@ -206,6 +206,7 @@ pub enum ModelFamily {
     Whisper,
     SenseVoice,
     Qwen3Asr,
+    CohereTranscribe,
     /// The local cleanup model: one GGUF that llama.cpp runs. It does not transcribe.
     Cleanup,
 }
@@ -215,7 +216,11 @@ impl ModelFamily {
     pub const fn is_speech(self) -> bool {
         matches!(
             self,
-            Self::Transducer | Self::Whisper | Self::SenseVoice | Self::Qwen3Asr
+            Self::Transducer
+                | Self::Whisper
+                | Self::SenseVoice
+                | Self::Qwen3Asr
+                | Self::CohereTranscribe
         )
     }
 }
@@ -276,6 +281,11 @@ pub enum ModelLayout {
         merges: String,
         tokenizer_config: String,
     },
+    CohereTranscribe {
+        encoder: String,
+        decoder: String,
+        tokens: String,
+    },
 }
 
 impl ModelLayout {
@@ -286,6 +296,7 @@ impl ModelLayout {
             Self::Whisper { .. } => ModelFamily::Whisper,
             Self::SenseVoice { .. } => ModelFamily::SenseVoice,
             Self::Qwen3Asr { .. } => ModelFamily::Qwen3Asr,
+            Self::CohereTranscribe { .. } => ModelFamily::CohereTranscribe,
             Self::Gguf { .. } => ModelFamily::Cleanup,
         }
     }
@@ -301,6 +312,11 @@ impl ModelLayout {
             } => vec![encoder, decoder, joiner, tokens],
             Self::Gguf { model, .. } => vec![model],
             Self::Whisper {
+                encoder,
+                decoder,
+                tokens,
+            }
+            | Self::CohereTranscribe {
                 encoder,
                 decoder,
                 tokens,
@@ -515,11 +531,13 @@ impl ModelRegistry {
     }
 
     /// Speech models in display order. Accuracy is the average English WER on the Open ASR
-    /// Leaderboard's 24 Jul 2026 snapshot; Parakeet Unified and `SenseVoice` are not listed and
-    /// are placed by their WER relative to the listed models in `datagen asr-speed`. Speed is
-    /// times real time with the app's recognizer settings on a Ryzen 9 8945HS, measured by
-    /// `datagen asr-speed` (training/README.md). It decodes Parakeet with greedy search, so those
-    /// speeds are scaled by what the app's beam search costs each model.
+    /// Leaderboard's 24 Jul 2026 snapshot; Parakeet Unified, `SenseVoice` and Cohere Transcribe
+    /// are not listed and are placed by their WER relative to the listed models in
+    /// `datagen asr-speed`. Speed is times real time with the app's recognizer settings on a
+    /// Ryzen 9 8945HS, measured by `datagen asr-speed` (training/README.md). It decodes Parakeet
+    /// with greedy search, so those speeds are scaled by what the app's beam search costs each
+    /// model. Its Python package can't run Cohere Transcribe, which was timed against Parakeet
+    /// v2's greedy search on the same recordings and scaled.
     fn build_builtin() -> Self {
         let mut models = vec![
             speech(
@@ -568,6 +586,14 @@ impl ModelRegistry {
                 ENGLISH,
                 leaderboard(6.61, 57.4),
                 transducer(Precision::Int8),
+            ),
+            speech(
+                "sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+                "Cohere Transcribe 2.0 Nano",
+                COHERE_TRANSCRIBE_NANO.source(),
+                COHERE_TRANSCRIBE_LANGUAGES,
+                estimated(5.1, 16.6),
+                cohere_transcribe(),
             ),
             speech(
                 "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2024-07-17",
@@ -863,6 +889,28 @@ const WHISPER_TURBO: HubFiles = HubFiles {
     ],
 };
 
+const COHERE_TRANSCRIBE_NANO: HubFiles = HubFiles {
+    repository: "csukuangfj/sherpa-onnx-cohere-transcribe-2.0-nano-int8",
+    revision: "e8087fbfca7657daa7b26e19b91f4c4ce4f366ac",
+    files: &[
+        (
+            "cohere-encoder.int8.onnx",
+            754_558_826,
+            "7625f9d004119645e2060e4838ac89eeece62b7908d69b210a4d33af56723104",
+        ),
+        (
+            "cohere-decoder.int8.onnx",
+            199_935_724,
+            "2cf352c3c11f894d5bee528a5adbaa66751dd541655996085e3fb0d7a52ed706",
+        ),
+        (
+            "tokens.txt",
+            207_432,
+            "21ab6cd6f8e45f78021764f2e904e66434ff3a82508463a7f0a218eada320899",
+        ),
+    ],
+};
+
 const ENGLISH: &[&str] = &["en"];
 
 const PARAKEET_V3_LANGUAGES: &[&str] = &[
@@ -886,6 +934,10 @@ const SENSE_VOICE_LANGUAGES: &[&str] = &["en", "ja", "ko", "yue", "zh"];
 const QWEN3_ASR_LANGUAGES: &[&str] = &[
     "ar", "cs", "da", "de", "el", "en", "es", "fa", "fi", "fil", "fr", "hi", "hu", "id", "it",
     "ja", "ko", "mk", "ms", "nl", "pl", "pt", "ro", "ru", "sv", "th", "tr", "vi", "yue", "zh",
+];
+
+const COHERE_TRANSCRIBE_LANGUAGES: &[&str] = &[
+    "ar", "de", "el", "en", "es", "fr", "it", "ja", "ko", "nl", "pl", "pt", "vi", "zh",
 ];
 
 fn tags(languages: &[&str]) -> Vec<String> {
@@ -959,6 +1011,14 @@ fn qwen3_asr() -> ModelLayout {
         vocab: "tokenizer/vocab.json".to_owned(),
         merges: "tokenizer/merges.txt".to_owned(),
         tokenizer_config: "tokenizer/tokenizer_config.json".to_owned(),
+    }
+}
+
+fn cohere_transcribe() -> ModelLayout {
+    ModelLayout::CohereTranscribe {
+        encoder: "cohere-encoder.int8.onnx".to_owned(),
+        decoder: "cohere-decoder.int8.onnx".to_owned(),
+        tokens: "tokens.txt".to_owned(),
     }
 }
 

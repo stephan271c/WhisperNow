@@ -9,6 +9,7 @@ members = [
     "apps/input-helper",
     "tools/update-signature",
 ]
+exclude = ["vendor"]
 
 [workspace.package]
 version = "0.2.3"
@@ -56,7 +57,7 @@ serde = { version = "=1.0.229", features = ["derive"] }
 serde_json = "=1.0.157"
 serde-wasm-bindgen = "=0.6.5"
 sha2 = { version = "=0.11.1", features = ["zeroize"] }
-sherpa-onnx = { version = "=2.0.3", default-features = false, features = ["static"] }
+sherpa-onnx = { version = "=2.0.4", default-features = false, features = ["static"] }
 tar = { version = "=0.4.46", default-features = false }
 tauri-build = "=2.7.6"
 tauri-plugin-global-shortcut = "=2.4.1"
@@ -78,6 +79,13 @@ zeroize = "=1.9.2"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "=0.4.80"
 webkit2gtk-sys = "=2.0.2"
+
+# sherpa-onnx 2.0.4 predates Cohere Transcribe 2.0. This copy of its sys crate compiles a later
+# upstream commit (release/NATIVE_DEPENDENCIES.md) and adds the field that commit's voice-detection
+# config gained; without it the C side reads past the struct. Drop the patch once a sherpa-onnx
+# crate newer than 2.0.4 covers both.
+[patch.crates-io]
+sherpa-onnx-sys = { path = "vendor/sherpa-onnx-sys" }
 
 [workspace.lints.rust]
 unsafe_code = "warn"

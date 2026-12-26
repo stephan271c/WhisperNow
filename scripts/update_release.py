@@ -24,7 +24,7 @@ from typing import Callable
 from urllib.parse import quote
 
 from release_version import parse_stable_tag
-from stage_native_dependencies import sha256
+from check_native_dependencies import sha256
 
 REPOSITORY = re.compile(r"^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 

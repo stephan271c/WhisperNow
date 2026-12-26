@@ -7,7 +7,7 @@ import argparse
 import json
 from pathlib import Path
 
-from stage_native_dependencies import matches_pin
+from check_native_dependencies import matches_pin
 
 MODEL_FILENAME = "silero_vad.onnx"
 LICENSE_FILENAME = "LICENSE-MIT"

@@ -1,16 +1,35 @@
 # Bundled native dependencies
 
-WhisperNow uses the official `sherpa-onnx` 2.0.3 Rust crate and its default
-static CPU libraries. The native code is linked into the application executable;
-installers must not contain a separate sherpa-onnx or ONNX Runtime shared
-library and installed binaries must not require a development library path.
+WhisperNow uses the official `sherpa-onnx` 2.0.4 Rust crate and compiles its static CPU
+libraries from upstream commit `9992167`, because the 2.0.4 libraries cannot run Cohere
+Transcribe 2.0. `vendor/sherpa-onnx-sys` is the crate's FFI layer with two changes: its build
+script compiles that commit, and it matches the commit's voice-detection struct.
 
-The official `sherpa-onnx-sys` build downloads an architecture-specific
-`*-static-lib.tar.bz2` archive. Release builds first download and verify the
-exact archive recorded in `native-allowlist.json`, extract it into a controlled
-release directory, and set `SHERPA_ONNX_LIB_DIR` to that verified `lib`
-directory. Linux x86_64, Windows x86_64, macOS arm64, and macOS x86_64 have
-separate archive names, byte lengths, SHA-256 hashes, and upstream release URLs.
+The native code is linked into the application executable; installers must not contain a separate
+sherpa-onnx or ONNX Runtime shared library and installed binaries must not require a development
+library path.
+
+The first build needs Git, CMake 3.15 or later, a C++ compiler and network access, and takes
+several minutes. The result stays in `target/sherpa-onnx-prebuilt`, shared by all profiles, and
+is compiled again only when the commit, the target or the CMake options change. Setting
+`SHERPA_ONNX_LIB_DIR` links the libraries in that directory instead, and `CMAKE` names a CMake
+that is not on `PATH`. The CI and release workflows build the same way and cache the result per
+runner image.
+
+`native-allowlist.json` pins the commit and, under `source_archives`, the SHA-256 of each archive
+upstream's CMake files download. ONNX Runtime is the only one that arrives compiled, with a
+separate archive for each platform. CMake rejects an archive that does not match upstream's
+hash. The build script also records what it compiled and downloaded, and
+`scripts/check_native_dependencies.py` compares that record with the allowlist in CI and before
+a release build.
+
+To move to another commit, change `REVISION` in the crate's `build.rs`, update the allowlist to
+the archives in that commit's `cmake/` files, and compare its `sherpa-onnx/c-api/c-api.h` with
+the crate's structs.
+
+Once a sherpa-onnx crate newer than 2.0.4 includes both Cohere Transcribe 2.0 and the
+`fire_red_vad` field, delete `vendor/sherpa-onnx-sys` and its `[patch.crates-io]` entry, the
+workflows' sherpa-onnx cache steps, and the check of the compiled source.
 
 The static link set contains sherpa-onnx, ONNX Runtime, kaldi-decoder,
 kaldi-hmm-gmm, kaldi-native-fbank, kaldi-native-io, OpenFst/kaldifst, KissFFT,
@@ -18,7 +37,7 @@ utf8proc and simple-sentencepiece. `native-allowlist.json` lists their versions
 and licenses.
 
 `native-licenses/` contains the exact hash-pinned license snapshots named by
-the allowlist. Staging fails if any license byte differs, and every installer
+the allowlist. The same check fails if any license byte differs, and every installer
 carries them in its `licenses/` folder.
 
 ## llama.cpp (the local cleanup model)
