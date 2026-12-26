@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-report-page-crash"
+description = "Enables the report_page_crash command without any pre-configured scope."
+commands.allow = ["report_page_crash"]
+
+[[permission]]
+identifier = "deny-report-page-crash"
+description = "Denies the report_page_crash command without any pre-configured scope."
+commands.deny = ["report_page_crash"]

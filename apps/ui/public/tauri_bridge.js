@@ -1,5 +1,6 @@
 const unlisteners = new Map();
 let nextListenerId = 1;
+let crashReported = false;
 
 function tauri() {
   const api = window.__TAURI__;
@@ -14,6 +15,27 @@ function tauri() {
 export async function invokeTyped(command, request) {
   const args = request == null ? {} : { request };
   return await tauri().core.invoke(command, args);
+}
+
+// Called while the page's WebAssembly panics, so it must not throw and nothing can await it. The
+// desktop answers whether to reload, since the page forgets how often it did. Later crashes on
+// the same page only follow from the first.
+export function reportPageCrash(message) {
+  if (crashReported) return;
+  crashReported = true;
+  invokeTyped("report_page_crash", message)
+    .then((reload) => reload && window.location.reload())
+    .catch((error) => console.error(message, error));
+}
+
+// Code that WebKit compiled wrongly mostly stops with a trap such as an out-of-bounds access,
+// which skips Rust's panic hook. A panic ends in a trap too, after its hook has reported it.
+export function reportTraps() {
+  const report = (error) => {
+    if (error instanceof WebAssembly.RuntimeError) reportPageCrash(String(error));
+  };
+  window.addEventListener("error", (event) => report(event.error));
+  window.addEventListener("unhandledrejection", (event) => report(event.reason));
 }
 
 // Wraps a command's audio bytes in a Blob that stays in this window. No URL is made here: a

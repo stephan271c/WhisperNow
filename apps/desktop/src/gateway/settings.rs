@@ -245,6 +245,14 @@ impl Gateway {
         Ok(())
     }
 
+    /// A hidden or reloaded page cannot finish its capture, so the global shortcuts must not stay
+    /// suspended for it.
+    pub(crate) async fn abandon_shortcut_capture(&self) {
+        if let Err(error) = self.set_shortcut_capture(false).await {
+            tracing::warn!(code = error.code, "shortcuts could not be resumed");
+        }
+    }
+
     async fn restore_shortcuts(&self, saved: &Settings) {
         let Some(recording) = recording_binding(saved) else {
             tracing::warn!("the saved shortcuts break a rule; none is registered again");

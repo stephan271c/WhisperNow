@@ -1,6 +1,7 @@
 pub(crate) mod commands;
 mod events;
 mod lifecycle;
+mod page_crash;
 mod permissions;
 mod settings;
 mod shutdown;
@@ -15,6 +16,7 @@ use crate::{
     shortcuts::Shortcuts,
     tray::TrayController,
 };
+use page_crash::PageReloads;
 use shutdown::Shutdown;
 
 pub(crate) use events::forward_events;
@@ -34,6 +36,7 @@ pub(crate) struct Gateway {
     native_settings: tokio::sync::Mutex<()>,
     activation: Arc<ActivationGate>,
     tray: TrayController,
+    page_reloads: PageReloads,
 }
 
 impl Gateway {
@@ -53,6 +56,7 @@ impl Gateway {
             native_settings: tokio::sync::Mutex::new(()),
             activation,
             tray,
+            page_reloads: PageReloads::default(),
         }
     }
 

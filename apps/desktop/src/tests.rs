@@ -110,8 +110,8 @@ fn command_catalog_is_identical_across_handler_permissions_and_capabilities() {
 
     let allowed_by_window = allowed_commands_by_window(manifest_dir);
     let all_commands: BTreeSet<String> = catalog.iter().map(ToString::to_string).collect();
-    // The overlay reads state, and its controls stop, cancel, dismiss, open the main window or
-    // the system page that grants a permission; nothing else.
+    // The overlay reads state, reports a crash, and its controls stop, cancel, dismiss, open the
+    // main window or the system page that grants a permission; nothing else.
     let recording_bar_commands = [
         "get_state",
         "stop_recording",
@@ -119,6 +119,7 @@ fn command_catalog_is_identical_across_handler_permissions_and_capabilities() {
         "dismiss_recording_overlay",
         "open_main_window",
         "open_permission_settings",
+        "report_page_crash",
     ]
     .map(str::to_owned);
     let recording_bar_commands = BTreeSet::from(recording_bar_commands);
