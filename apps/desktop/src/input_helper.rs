@@ -409,12 +409,17 @@ mod tests {
 
     #[test]
     fn the_setup_tells_an_installed_helper_from_a_dismissed_dialog() {
-        use std::os::unix::fs::PermissionsExt as _;
-
         let dir = tempfile::tempdir().expect("dir");
+        let source = dir.path().join("pkexec.sh");
         let pkexec = dir.path().join("pkexec");
-        fs::write(&pkexec, "#!/bin/sh\nshift\nexec \"$@\"\n").expect("fake pkexec");
-        fs::set_permissions(&pkexec, fs::Permissions::from_mode(0o755)).expect("executable");
+        fs::write(&source, "#!/bin/sh\nshift\nexec \"$@\"\n").expect("fake pkexec");
+        // Had this process written `pkexec`, a child another test starts could still hold it open,
+        // and running it would fail with "Text file busy".
+        let installed = Command::new("install")
+            .args([&source, &pkexec])
+            .status()
+            .expect("install");
+        assert!(installed.success());
         let script = dir.path().join(SETUP_SCRIPT);
         let outcome = |status: i32| {
             fs::write(&script, format!("exit {status}\n")).expect("script");
