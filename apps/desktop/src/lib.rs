@@ -88,6 +88,7 @@ registered_commands![
     commands::clear_data,
     commands::suspend_shortcuts,
     commands::resume_shortcuts,
+    commands::report_page_crash,
     updater::get_update_state,
     updater::check_for_updates,
     updater::dismiss_update,
@@ -98,11 +99,16 @@ registered_commands![
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let nvidia = webkitgtk::nvidia_renders_windows();
-    if nvidia && std::env::var_os(webkitgtk::DMABUF_RENDERER_SWITCH).is_none() {
-        // SAFETY: nothing has started a thread yet, so nothing else reads the environment.
-        #[expect(unsafe_code, reason = "set_var races with other threads")]
-        unsafe {
-            std::env::set_var(webkitgtk::DMABUF_RENDERER_SWITCH, "1");
+    let renderer = nvidia.then_some((webkitgtk::DMABUF_RENDERER_SWITCH, "1"));
+    let compilers = cfg!(target_os = "linux")
+        .then_some(webkitgtk::COMPILER_SWITCHES.map(|switch| (switch, "0")));
+    for (switch, value) in compilers.into_iter().flatten().chain(renderer) {
+        if std::env::var_os(switch).is_none() {
+            // SAFETY: nothing has started a thread yet, so nothing else reads the environment.
+            #[expect(unsafe_code, reason = "set_var races with other threads")]
+            unsafe {
+                std::env::set_var(switch, value);
+            }
         }
     }
     let opaque_windows = webkitgtk::wipes_transparent_windows();
@@ -355,16 +361,12 @@ fn on_window_event(window: &tauri::Window, event: &tauri::WindowEvent) {
     if let Err(error) = window.hide() {
         tracing::warn!(%error, label, "window could not be hidden");
     }
-    // A hidden window cannot finish a shortcut capture, so global
-    // shortcuts must not stay suspended on its behalf.
     let app = window.app_handle().clone();
     tauri::async_runtime::spawn(async move {
         let Some(state) = app.try_state::<Gateway>() else {
             return;
         };
-        if let Err(error) = state.set_shortcut_capture(false).await {
-            tracing::warn!(code = error.code, "shortcuts could not be resumed");
-        }
+        state.abandon_shortcut_capture().await;
     });
 }
 

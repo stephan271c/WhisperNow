@@ -112,13 +112,22 @@ impl ShortcutRegistrar for TauriShortcutRegistrar {
     }
 
     fn unregister(&self, binding: &ShortcutBinding) -> Result<(), ShortcutRegistrationError> {
-        self.0
-            .global_shortcut()
-            .unregister(binding.global)
-            .map_err(|error| {
-                tracing::warn!(%error, "a global shortcut could not be unregistered");
-                ShortcutRegistrationError::ConflictOrUnsupported
-            })
+        let unregister = || {
+            self.0
+                .global_shortcut()
+                .unregister(binding.global)
+                .map_err(|error| {
+                    tracing::warn!(%error, "a global shortcut could not be unregistered");
+                    ShortcutRegistrationError::ConflictOrUnsupported
+                })
+        };
+        unregister()?;
+        // On X11, global-hotkey 0.8 to 0.11 leaves the release unsent, so the key stays taken from
+        // other applications. A second call sends it, because it first asks the X server for the
+        // key code.
+        #[cfg(target_os = "linux")]
+        unregister()?;
+        Ok(())
     }
 }
 

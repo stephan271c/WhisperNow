@@ -45,6 +45,16 @@ impl UiContext {
     }
 }
 
+/// After a panic or a trap the page answers no input, so the desktop logs it and reloads the page.
+/// The message goes to the log as it is, so no panic here may quote a transcript.
+#[cfg(target_arch = "wasm32")]
+pub fn report_crashes() {
+    std::panic::set_hook(Box::new(|panic| {
+        client::report_page_crash(&panic.to_string());
+    }));
+    client::report_traps();
+}
+
 pub fn app() -> Element {
     let mut state = use_signal(|| UiState {
         recording_bar: current_window_label() == "recording-bar",
