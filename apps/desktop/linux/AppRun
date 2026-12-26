@@ -1,0 +1,24 @@
+#!/bin/sh
+# Starts the AppImage, ahead of linuxdeploy's own script (AppRun.linuxdeploy). An app that
+# restarts after an update passes its library path on to the new AppImage. The old AppImage's
+# libraries can be too old for the system's commands, which linuxdeploy's script runs: Ubuntu
+# 26.04's `env` and `readlink` need a newer libsystemd. Until the path is clean, use only shell
+# builtins.
+library_path=
+set -f
+IFS=:
+for directory in $LD_LIBRARY_PATH; do
+    case $directory in
+        # Where an AppImage is mounted, or unpacked on a system without FUSE.
+        '' | */.mount_* | */appimage_extracted_*) ;;
+        *) library_path=${library_path:+$library_path:}$directory ;;
+    esac
+done
+unset IFS
+set +f
+if [ -n "$library_path" ]; then
+    LD_LIBRARY_PATH=$library_path
+else
+    unset LD_LIBRARY_PATH
+fi
+exec "${0%/*}/AppRun.linuxdeploy" "$@"
