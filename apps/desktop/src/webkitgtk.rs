@@ -1,8 +1,13 @@
-//! Workarounds for `WebKitGTK` renderer bugs on Linux.
+//! Workarounds for `WebKitGTK` bugs on Linux.
 
 use tauri::{Config, utils::config::WebviewUrl};
 
 pub(crate) const DMABUF_RENDERER_SWITCH: &str = "WEBKIT_DISABLE_DMABUF_RENDERER";
+/// With both compilers off, the pages' `WebAssembly` is interpreted. Compiled by `WebKitGTK` 2.50.4,
+/// about one load in 700 ran a loop once too often or read out of bounds, which froze the page;
+/// interpreted, none of 5,800 did. Other Rust apps hit the same bug (storytold/pdfcraft#9467). No
+/// later version is known to be free of it, and the pages are no slower interpreted.
+pub(crate) const COMPILER_SWITCHES: [&str; 2] = ["JSC_useBBQJIT", "JSC_useOMGJIT"];
 #[cfg(target_os = "linux")]
 const COMPOSITING_SWITCH: &str = "WEBKIT_DISABLE_COMPOSITING_MODE";
 
