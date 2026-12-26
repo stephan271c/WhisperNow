@@ -254,6 +254,19 @@ jobs:
           VERSION="$version" cargo tauri build \
             --bundles deb,rpm,appimage \
             --config "$config"
+          # Put linux/AppRun ahead of linuxdeploy's script, then pack and sign the AppImage again.
+          appimages=../../target/release/bundle/appimage
+          appimage="$(find "$appimages" -maxdepth 1 -type f -name '*.AppImage' -print -quit)"
+          app_dir="$(find "$appimages" -maxdepth 1 -type d -name '*.AppDir' -print -quit)"
+          test -n "$appimage"; test -n "$app_dir"
+          mv "$app_dir/AppRun" "$app_dir/AppRun.linuxdeploy"
+          install -m 755 linux/AppRun "$app_dir/AppRun"
+          rm "$appimage" "$appimage.sig"
+          VERSION="$version" ARCH=x86_64 OUTPUT="$appimage" APPIMAGE_EXTRACT_AND_RUN=1 \
+            "${XDG_CACHE_HOME:-$HOME/.cache}/tauri/linuxdeploy-plugin-appimage.AppImage" \
+            --appdir "$app_dir"
+          cargo tauri signer sign --app-version "$version" "$appimage"
+          test -f "$appimage.sig"
           deb="$(find ../../target/release/bundle/deb -type f -name '*.deb' -print -quit)"
           rpm="$(find ../../target/release/bundle/rpm -type f -name '*.rpm' -print -quit)"
           test -n "$deb"; test -n "$rpm"
@@ -422,6 +435,9 @@ jobs:
           ! find release/inspect/appimage/squashfs-root \( -name 'libvulkan.so*' -o -name 'libwayland-client.so*' \) \
             -print -quit | grep -q .
           test -f release/inspect/appimage/squashfs-root/usr/share/whispernow/install_input_helper.sh
+          cmp release/inspect/appimage/squashfs-root/AppRun apps/desktop/linux/AppRun
+          test -x release/inspect/appimage/squashfs-root/AppRun
+          test -x release/inspect/appimage/squashfs-root/AppRun.linuxdeploy
           # The tray panics at startup without it, and not every system installs it.
           test -f release/inspect/appimage/squashfs-root/usr/lib/libayatana-appindicator3.so.1
           dpkg-deb --ctrl-tarfile "$deb" | tar -xO postinst | grep -q 'chmod 2755'
@@ -434,7 +450,7 @@ jobs:
           done
           ! grep -R -I -E 'GDK_BACKEND[ =]x11|ozone-platform(=|[[:space:]])x11' \
             release/inspect/deb/usr/share/applications \
-            release/inspect/appimage/squashfs-root/AppRun \
+            release/inspect/appimage/squashfs-root/AppRun.linuxdeploy \
             release/inspect/appimage/squashfs-root/usr/share/applications
       - name: Smoke-start extracted Linux candidates on X11 and Wayland
         if: runner.os == 'Linux'

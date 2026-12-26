@@ -692,6 +692,37 @@ class ReleaseWorkflowTests(unittest.TestCase):
                     ])
 
 
+class AppImageStartTests(unittest.TestCase):
+    def start(self, library_path: str | None) -> list[str]:
+        with tempfile.TemporaryDirectory() as directory:
+            app_dir = Path(directory)
+            shutil.copy(SCRIPTS.parent / "apps" / "desktop" / "linux" / "AppRun", app_dir)
+            next_script = app_dir / "AppRun.linuxdeploy"
+            next_script.write_text(
+                '#!/bin/sh\nprintf "%s\\n" "${LD_LIBRARY_PATH-unset}" "$@"\n', encoding="utf-8"
+            )
+            next_script.chmod(0o755)
+            # An empty PATH fails the script if it runs any system command.
+            environment = {"PATH": ""}
+            if library_path is not None:
+                environment["LD_LIBRARY_PATH"] = library_path
+            return subprocess.run(
+                [app_dir / "AppRun", "--flag", "two words"],
+                env=environment, capture_output=True, text=True, check=True,
+            ).stdout.splitlines()
+
+    def test_a_restart_drops_the_old_appimages_libraries_and_keeps_the_users(self):
+        old = "/tmp/.mount_WhispeOld/usr/lib/:/tmp/appimage_extracted_0f/usr/lib/"
+        arguments = ["--flag", "two words"]
+        for inherited, expected in (
+            (None, "unset"),
+            (f"{old}:", "unset"),
+            (f"{old}:/opt/my libs:/usr/local/*", "/opt/my libs:/usr/local/*"),
+        ):
+            with self.subTest(inherited=inherited):
+                self.assertEqual(self.start(inherited), [expected, *arguments])
+
+
 class ModelResourceTests(unittest.TestCase):
     def setUp(self):
         self.resources = Path(__file__).parents[2] / "resources" / "vad"
