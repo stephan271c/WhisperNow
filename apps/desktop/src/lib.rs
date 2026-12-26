@@ -98,11 +98,16 @@ registered_commands![
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let nvidia = webkitgtk::nvidia_renders_windows();
-    if nvidia && std::env::var_os(webkitgtk::DMABUF_RENDERER_SWITCH).is_none() {
-        // SAFETY: nothing has started a thread yet, so nothing else reads the environment.
-        #[expect(unsafe_code, reason = "set_var races with other threads")]
-        unsafe {
-            std::env::set_var(webkitgtk::DMABUF_RENDERER_SWITCH, "1");
+    let renderer = nvidia.then_some((webkitgtk::DMABUF_RENDERER_SWITCH, "1"));
+    let compilers = cfg!(target_os = "linux")
+        .then_some(webkitgtk::COMPILER_SWITCHES.map(|switch| (switch, "0")));
+    for (switch, value) in compilers.into_iter().flatten().chain(renderer) {
+        if std::env::var_os(switch).is_none() {
+            // SAFETY: nothing has started a thread yet, so nothing else reads the environment.
+            #[expect(unsafe_code, reason = "set_var races with other threads")]
+            unsafe {
+                std::env::set_var(switch, value);
+            }
         }
     }
     let opaque_windows = webkitgtk::wipes_transparent_windows();
