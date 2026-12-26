@@ -88,9 +88,23 @@ jobs:
         working-directory: apps/desktop
         run: cargo tauri build --no-bundle
 
-  macos:
-    name: macOS compile and test
-    runs-on: macos-15
+  other-platforms:
+    name: ${{ matrix.name }} compile and test
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: macOS
+            os: macos-15
+          - name: Intel macOS
+            os: macos-15-intel
+          - name: Windows
+            os: windows-2025
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        # Windows' default pwsh checks only a step's last exit code.
+        shell: bash
 
     steps:
       - uses: actions/checkout@v7
